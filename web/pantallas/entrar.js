@@ -1,7 +1,9 @@
 // Entrar e criar conta.
 import { api, campo, Falla, h } from '../piezas.js';
 
-export function entrar(listo) {
+/** `alta`: «abierta», «codigo» o «cerrada». Una invitación llega como #/invitacion/CODIGO. */
+export function entrar(listo, alta = 'cerrada') {
+  const invitacion = decodeURIComponent(location.hash.match(/^#\/invitacion\/([\w-]+)$/)?.[1] ?? '');
   const caja = h('div.puerta');
   const formulario = (campos, boton, enviar, pie) => {
     const error = h('p.error', { hidden: true, role: 'alert' });
@@ -49,9 +51,10 @@ export function entrar(listo) {
     c.append(conVer(clave));
     formulario([campo('Correo', email), c], 'Entrar',
       () => api('POST', 'entrar', { email: email.value, clave: clave.value }),
-      h('button.quieto.ancho', { type: 'button', onclick: cuenta }, 'Crear una cuenta'));
+      alta !== 'cerrada' && h('button.quieto.ancho', { type: 'button', onclick: cuenta }, 'Crear una cuenta'));
   }
   function cuenta() {
+    const codigo = alta === 'codigo' && texto({ autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 80, value: invitacion });
     const empresa = texto({ autocomplete: 'organization', maxLength: 120 });
     const nombre = texto({ autocomplete: 'name', maxLength: 80 });
     const email = correo();
@@ -59,10 +62,10 @@ export function entrar(listo) {
     const c = campo('Clave', clave, 'Al menos 8 letras o números.');
     c.classList.add('con-boton');
     c.append(conVer(clave));
-    formulario([campo('Nombre de tu negocio', empresa), campo('Tu nombre', nombre), campo('Correo', email), c], 'Crear cuenta',
-      () => api('POST', 'cuenta', { empresa: empresa.value, nombre: nombre.value, email: email.value, clave: clave.value }),
+    formulario([codigo && !invitacion && campo('Código de invitación', codigo), campo('Nombre de tu negocio', empresa), campo('Tu nombre', nombre), campo('Correo', email), c], 'Crear cuenta',
+      () => api('POST', 'cuenta', { codigo: codigo ? codigo.value.trim() : undefined, empresa: empresa.value, nombre: nombre.value, email: email.value, clave: clave.value }),
       h('button.quieto.ancho', { type: 'button', onclick: ingreso }, 'Ya tengo cuenta'));
   }
-  queueMicrotask(ingreso);
+  queueMicrotask(invitacion && alta === 'codigo' ? cuenta : ingreso);
   return caja;
 }

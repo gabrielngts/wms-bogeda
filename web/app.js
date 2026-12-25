@@ -170,9 +170,10 @@ export function empezar(yo) {
   if (!estado.usuario) {
     delete document.body.dataset.seccion;
     document.title = 'Bodega';
-    app.replaceChildren(entrar(empezar));
+    app.replaceChildren(entrar(empezar, estado.alta));
     return;
   }
+  if (location.hash.startsWith('#/invitacion/')) history.replaceState(null, '', '#/');
   localStorage.setItem('ultimo-usuario', estado.usuario.id);
   moldura();
   tocar();

@@ -1,0 +1,97 @@
+#!/bin/bash
+# Comandos do servidor. Instalado como «bodega» por instalar.sh.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+GUARDAR=14
+dc() { docker compose "$@"; }
+valor() { grep "^$1=" .env | cut -d= -f2-; }
+poner() { sed -i "s|^$1=.*|$1=$2|" .env; }
+sql() { dc exec -T -e PGOPTIONS='-c client_min_messages=warning' db psql -qAtX -v ON_ERROR_STOP=1 -U bodega "$@"; }
+
+ligar() {
+  dc up -d --build --remove-orphans --wait --wait-timeout 300 || { dc ps; dc logs --tail 40 app; echo "NÃO LIGOU. O motivo está acima."; exit 1; }
+  docker image prune -f >/dev/null
+}
+
+# Restaura o arquivo num banco com outro nome. O banco em uso não é tocado.
+restaurar_em() {
+  sql -d postgres -c "drop database if exists $1 with (force)" -c "create database $1 template template0 encoding 'UTF8'"
+  dc exec -T db pg_restore --exit-on-error --no-owner -U bodega -d "$1" < "$2"
+}
+
+backup() {
+  umask 077
+  mkdir -p respaldos
+  local f; f=respaldos/bodega-$(TZ=America/Santiago date +%Y%m%d-%H%M%S).dump
+  dc exec -T db pg_dump -Fc -U bodega bodega > "$f.parcial"
+  # Backup que nunca foi restaurado não é backup: restaura ao lado e confere o saldo.
+  restaurar_em prueba "$f.parcial"
+  dc run --rm --no-deps -T -e DATABASE_URL="postgres://bodega:$(valor CLAVE_BANCO)@db:5432/prueba" app python manage.py auditoria
+  sql -d postgres -c "drop database prueba with (force)"
+  mv "$f.parcial" "$f"
+  ls -1 respaldos/bodega-*.dump | sort -r | tail -n +$((GUARDAR + 1)) | xargs -r rm --
+  echo "Backup testado: $PWD/$f ($(du -h "$f" | cut -f1))"
+}
+
+case "${1:-ajuda}" in
+  ligar) ligar; echo "No ar: https://$(valor DOMINIO)" ;;
+  atualizar)
+    backup
+    git pull --ff-only
+    dc pull -q --ignore-buildable
+    dc build -q --pull # correções de segurança do sistema de base
+    exec ./bodega.sh ligar ;;
+  noite)
+    echo "--- $(date)"
+    find respaldos -name '*.parcial' -mmin +600 -delete 2>/dev/null || true
+    dc exec -T app python manage.py clearsessions
+    backup ;;
+  backup) backup ;;
+  restaurar)
+    f=$(readlink -f "${2:?Falta o arquivo. Os que existem: $(ls respaldos 2>/dev/null | tr '\n' ' ')}")
+    [ -f "$f" ] || { echo "Não achei $f"; exit 1; }
+    read -rp "Isto troca TODOS os dados atuais pelos de $(basename "$f"). Escreva SIM: " r
+    [ "$r" = SIM ] || { echo "Nada mudou."; exit 1; }
+    restaurar_em nuevo "$f"
+    dc stop app
+    viejo=viejo_$(date +%Y%m%d%H%M%S)
+    sql -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'bodega'" >/dev/null
+    sql -d postgres -c "alter database bodega rename to $viejo" -c "alter database nuevo rename to bodega"
+    ligar
+    echo "Restaurado. O que havia antes ficou no banco $viejo." ;;
+  convite)
+    echo "Endereço de convite: https://$(valor DOMINIO)/#/invitacion/$(valor CODIGO_ALTA)"
+    echo "Quem tem esse endereço cria conta. Para trocar o código: bodega convite-novo" ;;
+  convite-novo) poner CODIGO_ALTA "$(openssl rand -hex 6)"; ligar; exec ./bodega.sh convite ;;
+  dominio)
+    d=${2:?Falta o domínio. Exemplo: bodega dominio app.meunegocio.cl}
+    [[ $d =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo "Só o nome, em minúsculas, sem https://"; exit 1; }
+    getent ahostsv4 "$d" >/dev/null || { echo "$d ainda não aponta para nenhum servidor. Crie o registro A no DNS e espere."; exit 1; }
+    poner DOMINIO "$d"; ligar; echo "No ar: https://$d" ;;
+  senha) dc exec app python manage.py changepassword "${2:?Falta o correo}" ;;
+  chave)
+    # Para o repositório privado: o servidor lê o código com uma chave só dele.
+    [ -f /root/.ssh/bodega ] || { mkdir -p /root/.ssh; chmod 700 /root/.ssh; ssh-keygen -qt ed25519 -N '' -C servidor-bodega -f /root/.ssh/bodega; }
+    git config core.sshCommand "ssh -i /root/.ssh/bodega -o StrictHostKeyChecking=accept-new"
+    git remote set-url origin "$(git remote get-url origin | sed -E 's|^https://github.com/|git@github.com:|')"
+    echo "No GitHub: Settings > Deploy keys > Add deploy key. Cole isto, sem marcar «Allow write access»:"
+    cat /root/.ssh/bodega.pub ;;
+  estado)
+    dc ps --format 'table {{.Service}}\t{{.Status}}'
+    echo; df -h / | tail -1 | awk '{print "Disco livre: " $4}'; free -m | awk '/Mem/ {print "Memória livre: " $7 " MB"}'
+    echo "Último backup: $(ls -1 respaldos/*.dump 2>/dev/null | tail -1 || true)" ;;
+  registro) dc logs --tail "${2:-100}" app caddy ;;
+  *) cat <<FIM
+bodega estado               o que está ligado, disco, memória e último backup
+bodega atualizar            backup, baixa o código novo e religa
+bodega backup               faz um backup agora e testa a restauração
+bodega restaurar ARQUIVO    volta os dados para um backup
+bodega convite              endereço para criar conta
+bodega convite-novo         troca o código de convite
+bodega dominio NOME         usa um domínio seu
+bodega senha CORREO         troca a senha de um usuário
+bodega chave                deixa o servidor ler o repositório privado
+bodega registro             últimas mensagens de erro
+FIM
+    ;;
+esac

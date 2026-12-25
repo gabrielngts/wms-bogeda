@@ -9,6 +9,7 @@ export async function inicio() {
   const r = await conRespaldo(() => api('GET', enBodega('inicio')), () => ({
     productos: local.productos.size, revisar: 0, ultimos: [], bajo: buscarAqui('', 'bajo', 0, 1e6).filas.length,
   }));
+  if (r.conteos) estado.conteos = r.conteos; // outra pessoa pode ter aberto ou fechado um agora
   const busca = h('div.lector.solo-movil', null, buscador({
     alElegir: (p) => ir('productos/' + p.id),
     crear: (codigo) => ir('productos/nuevo?codigo=' + encodeURIComponent(codigo)),

@@ -58,8 +58,9 @@ export async function abrirLocal(id) {
       await leerTodo('productos'), await leerTodo('cola'), await leerTodo('conteos'),
       await tocar(['datos'], 'readonly', (t) => t.objectStore('datos').get('todo'))];
     Object.assign(local, datos, { cola, conteos: new Map(conteos.map((c) => [c.uid, c])), guarda: true });
-    if (local.version) indice(productos);
-    local.listo = local.version > 0;
+    // Pela hora, não pela versão: conta nova, ainda sem produto, está na versão 0 e também abre sem sinal.
+    local.listo = local.hora > 0;
+    if (local.listo) indice(productos);
     contarCola();
     return datos?.yo || null;
   } catch {

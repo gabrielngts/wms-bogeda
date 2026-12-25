@@ -95,17 +95,14 @@ Faça um backup do banco. Troque os arquivos e rode `pip install -r requirements
 
 ## Colocar na internet
 
-1. Servidor Linux com PostgreSQL e um domínio.
-2. No `.env`: `DESARROLLO=0`, `DOMINIO=app.seudominio.cl` e uma `CLAVE_SECRETA` nova.
-3. `gunicorn servidor.wsgi -w 3 -b 127.0.0.1:8000`
-4. Na frente, nginx ou Caddy com HTTPS. Ele precisa enviar `Host` e `X-Forwarded-Proto`, e apagar o `X-Forwarded-Proto` que vier de fora. Sem HTTPS o login não funciona, de propósito. No nginx, ponha `client_max_body_size 6m;`: o normal é 1 MB e uma planilha grande passa disso.
-5. Backup do banco todo dia, fora do servidor. Teste a restauração.
-
-**Antes de abrir ao público:** qualquer pessoa pode criar conta e não há limite de contas por endereço. Coloque esse limite no nginx ou no Caddy.
+Um comando num servidor Ubuntu vazio. Passo a passo em [HOSPEDAGEM.md](HOSPEDAGEM.md).
 
 ## Onde está cada coisa
 
 ```
+instalar.sh      prepara um servidor vazio
+bodega.sh        comandos do servidor: backup, atualizar, convite
+compose.yml, Dockerfile, Caddyfile
 servidor/
   models.py      as tabelas
   motor.py       o único lugar que muda saldo e custo

@@ -1,0 +1,57 @@
+# Produção. Só o Caddy fica exposto: ele cuida do HTTPS e passa os pedidos ao app.
+name: bodega
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bodega
+      POSTGRES_DB: bodega
+      POSTGRES_PASSWORD: ${CLAVE_BANCO:?rode instalar.sh}
+    volumes: ["banco:/var/lib/postgresql/data"]
+    healthcheck:
+      # Por TCP: na primeira vez ele abre só o socket enquanto prepara o banco.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bodega"]
+      interval: 5s
+      retries: 20
+    logging: *log
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://bodega:${CLAVE_BANCO}@db:5432/bodega
+      CLAVE_SECRETA: ${CLAVE_SECRETA:?rode instalar.sh}
+      DOMINIO: ${DOMINIO:?rode instalar.sh}
+      CODIGO_ALTA: ${CODIGO_ALTA:-}
+      DESARROLLO: "0"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u
+          u.urlopen(u.Request("http://127.0.0.1:8000/api/yo", headers={"Host": os.environ["DOMINIO"], "X-Forwarded-Proto": "https"}), timeout=5)
+      interval: 10s
+      start_period: 60s
+    logging: *log
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMINIO: ${DOMINIO}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    logging: *log
+
+volumes:
+  banco:
+  caddy:

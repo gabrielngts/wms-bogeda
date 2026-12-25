@@ -1,4 +1,5 @@
 .env
+respaldos/
 .venv/
 __pycache__/
 *.pyc

@@ -1,6 +1,7 @@
 """Os endereços do app. Aqui se lê o pedido, se confere permissão e se monta a resposta.
 Regra de estoque fica em motor.py; SQL de leitura fica em listas.py."""
 import hashlib
+import hmac
 import json
 import mimetypes
 import time
@@ -195,7 +196,7 @@ def sin_csrf(request, reason=""):
 def _yo(request):
     get_token(request)
     if not request.user.is_authenticated:
-        return {"usuario": None}
+        return {"usuario": None, "alta": _alta()}
     return _quien(request.user)
 
 
@@ -265,8 +266,18 @@ def salir(request, datos):
     return _yo(request)
 
 
+def _alta():
+    return {"": "cerrada", "abierta": "abierta"}.get(settings.ALTA, "codigo")
+
+
 @solo(abierta=True)
 def crear_cuenta(request, datos):
+    if _alta() == "cerrada":
+        raise Aviso("Por ahora no se pueden crear cuentas aquí.", 403)
+    if _alta() == "codigo":
+        codigo = v.texto(datos.get("codigo"), "el código de invitación", 80, True)
+        if not hmac.compare_digest(codigo.encode(), settings.ALTA.encode()):
+            raise Aviso("Ese código de invitación no sirve. Pide otro.", 403)
     empresa = Empresa(nombre=v.texto(datos.get("empresa"), "el nombre del negocio", 120, True))
     usuario = Usuario(nombre=v.texto(datos.get("nombre"), "tu nombre", 80, True),
                       email=_correo(datos.get("email")), rol=ADMIN)
@@ -353,7 +364,7 @@ def _bodega_actual(request, datos):
 def inicio(request, datos):
     b = _bodega_actual(request, datos)
     r = listas.pendientes(b.empresa_id, b.pk)
-    r["ultimos"] = []
+    r["ultimos"], r["conteos"] = [], _conteos_abiertos(request.user)
     if request.user.rol != CONSULTA:
         docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION").exclude(
             tipo=Documento.CONTEO, estado__in=[Documento.PENDIENTE, Documento.ANULADO])

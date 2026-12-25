@@ -462,6 +462,19 @@ class Api(Base, TestCase):
         self.patch(self.a, f"usuarios/{self.luis.pk}", activo=False)
         self.assertEqual(self.b.get("/api/productos").status_code, 401)
 
+    def test_alta_cerrada_o_con_codigo(self):
+        datos = {"empresa": "Taller", "nombre": "Eva", "email": "eva@taller.cl", "clave": "martillo-97"}
+        with override_settings(ALTA=""):
+            self.assertEqual(Client().get("/api/yo").json()["alta"], "cerrada")
+            self.assertEqual(self.post(Client(), "cuenta", **datos, codigo="").status_code, 403)
+        with override_settings(ALTA="k7-Secreto"):
+            self.assertEqual(Client().get("/api/yo").json()["alta"], "codigo")
+            for malo, espera in ((None, 400), ("", 400), ("abierta", 403), ("k7-secreto", 403), ("ñ", 403), (7, 400)):
+                self.assertEqual(self.post(Client(), "cuenta", **datos, codigo=malo).status_code, espera, malo)
+            self.assertFalse(Usuario.objects.filter(email="eva@taller.cl").exists())
+            self.assertEqual(self.post(Client(), "cuenta", **datos, codigo="k7-Secreto").status_code, 201)
+
+    @override_settings(ALTA="abierta")
     def test_cuenta_entrar_y_bloqueo(self):
         c = Client()
         datos = {"empresa": "Taller", "nombre": "Eva", "email": "Eva@Taller.cl", "clave": "martillo-97"}
