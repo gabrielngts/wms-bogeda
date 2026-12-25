@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "description": "Provas do Bodega num navegador de verdade",
+  "scripts": {
+    "prueba": "node corre.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

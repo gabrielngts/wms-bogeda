@@ -1,4 +1,4 @@
-# Bodega 1.7
+# Bodega 1.8
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. Em espanhol, português e inglês.
 
@@ -23,15 +23,16 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Informes: 14 prontos, como Reponer, Vencimientos, Valor del stock, ABC, Ventas por período e Merma. Cada um com filtros, busca, ordem por coluna e totais. O endereço da tela já leva os filtros: copie e mande.
 - Informes próprios: parte-se de um pronto, trocam-se colunas, ordem e filtros, e salva-se com nome. Também junta linhas iguais, como venda por categoria.
 - Exportar para Excel, CSV, texto ou PDF: qualquer informe e as listas de productos e documentos. Até 20.000 linhas por arquivo.
-- Importar de Excel ou CSV: produtos com stock inicial, ou as vendas do dia de outro sistema. Até 5.000 linhas por arquivo.
+- Importar de Excel, CSV, texto ou de uma tabela colada: produtos com stock inicial, fornecedores e clientes, compras e vendas do dia. Até 5.000 linhas por vez. O app reconhece os títulos em espanhol, português e inglês, e lembra as colunas que a pessoa escolheu.
+- Integrar com outro sistema: enlace vivo de um informe para Excel, Google Sheets ou Power BI, e uma API com chaves. Veja [Integrar](#integrar-com-outro-sistema).
 
 ## O que ainda não existe
 
-Consultor e etiquetas são da etapa 4. Integração com outros sistemas vem a seguir. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use `bodega senha CORREO` no servidor, ou o comando `changepassword`, mais abaixo.
+Consultor e etiquetas são da etapa 4. Boleta ou factura eletrônica do SII, `.xls` antigo e envio agendado por e-mail não existem. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use `bodega senha CORREO` no servidor, ou o comando `changepassword`, mais abaixo.
 
 Pedidos, compras por llegar, lotes e várias bodegas se ligam em *Más > Opciones*. Desligados, não aparecem na tela.
 
-**Precisa de sinal:** ajuste, anulação, criar produto, fechar o conteo e importar.
+**Precisa de sinal:** ajuste, anulação, devolução de cliente, criar produto, fechar o conteo e importar.
 
 ## Instalar no seu computador
 
@@ -106,59 +107,60 @@ Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está 
 
 Faça um backup do banco. Troque os arquivos e rode `pip install -r requirements.txt` e `python manage.py migrate`. Os dados continuam lá. Reinicie o servidor.
 
+## Integrar com outro sistema
+
+Só o administrador vê *Más > Integraciones*. Três formas, da mais simples à mais completa:
+
+1. **Arquivo.** *Importar* e *Exportar*, à mão.
+2. **Enlace vivo.** Em qualquer informe: *Exportar > Enlace vivo*. O endereço traz sempre os dados de agora, com os filtros que estavam na tela. A tela entrega também a fórmula do Google Sheets.
+3. **API.** Em *Integraciones*, crie uma chave. Ela aparece uma vez só, com um exemplo pronto.
+
+```
+curl -H "Authorization: Bearer SUA_CHAVE" https://SEU_DOMINIO/api/v1/
+```
+
+Esse endereço é o guia: lista o que se pode ler e enviar, com campos, filtros e exemplos. Sai do próprio código, então está sempre certo.
+
+| Para | Pedido |
+|---|---|
+| Ler | `GET /api/v1/stock?columnas=producto,sku,disponible&pagina=0`, 500 linhas por página |
+| Enviar | `POST /api/v1/ventas` com `{"uid": "…", "filas": [{"codigo": "ACE01", "cantidad": 2}]}` |
+| Só conferir | O mesmo envio com `"probar": true` |
+
+- `uid` é um UUID novo por envio. Se a rede cair, repita o mesmo pedido: não grava duas vezes.
+- Se uma linha tem problema, nada entra, e a resposta diz qual linha e por quê. Com `"parcial": true` entram as boas.
+- Uma fatura que já estava registrada responde 409 e nada entra. O mesmo vale para um parâmetro que não existe, com 400.
+- Quantidades, custos e preços vão como número, sem aspas.
+- Cada chave age em nome de quem a criou. Se essa pessoa deixa de ser administrador, a chave para.
+- Limite de 120 pedidos por minuto por chave. Num enlace vivo, 20.
+
+CUIDADO: quem tem o enlace vivo vê o informe, sem senha. Se ele vazar, revogue em *Integraciones*.
+
 ## Colocar na internet
 
 Um comando num servidor Ubuntu vazio. Passo a passo em [HOSPEDAGEM.md](HOSPEDAGEM.md).
 
+## Documentação
+
+| Para | Onde |
+|---|---|
+| Programar | [arquitetura](docs/dev/arquitetura.md), [banco](docs/dev/banco.md), [regras](docs/dev/regras.md), [API](docs/dev/api.md), [como fazer](docs/dev/como-fazer.md), [testes](docs/dev/testes.md), [provas no navegador](pruebas/navegador/README.md) |
+| Usar | [ayuda/](ayuda/README.md), em espanhol, português e inglês. O chat de ajuda, que vem depois, lê estes arquivos |
+| Instalar | [HOSPEDAGEM.md](HOSPEDAGEM.md) |
+
+Um teste confere os dois lados. Se um botão, uma tela, uma tabela ou uma área muda, ele diz qual texto ficou velho.
+
 ## Onde está cada coisa
 
-É um programa só, dividido em áreas. Cada área usa apenas as que vêm antes dela na lista. `servidor/pruebas/test_estructura.py` confere isso.
+É um programa só, dividido em áreas. Cada área usa apenas as que vêm antes dela, e um teste confere isso.
 
 ```
-instalar.sh      prepara um servidor vazio
-bodega.sh        comandos do servidor: backup, atualizar, convite
-compose.yml, Dockerfile, Caddyfile
-
-servidor/
-  models.py      as tabelas
-  nucleo/        o que todas as áreas usam: permissões, respostas, validação
-  stock/         entradas, saídas, traslados, ajustes e pedidos
-                 libro.py é o único arquivo que muda saldo e custo
-  conteo/        abrir, contar, comparar e fechar uma contagem
-  catalogo/      produtos, fornecedores e clientes
-  importar/      Excel e CSV
-  informes/      relatórios: fuentes.py diz o que se pode mostrar, listos.py traz os prontos
-  cuentas/       entrar, usuários, bodegas e empresa
-  aparato/       o que o celular baixa para trabalhar sem sinal
-  idiomas/       as mensagens do servidor em português e inglês
-  pruebas/       testes
-  rutas.py       junta os endereços das áreas
-  config.py      ajustes
-
-web/
-  app.js         qual tela abre em cada endereço
-  base/          elementos, formatos, avisos e a conversa com o servidor
-  local/         o que fica no aparelho: catálogo, fila, contagens, rascunhos
-  lector/        leitor de código, câmera e busca
-  marco/         o que há em volta das telas: menu, rodapé, sessão, teclado
-                 menu.js é a lista das telas: dela saem o menu, Más e a busca
-  pantallas/     as telas: stock, conteo, productos, informes, mas
-  idiomas/       os textos da tela em português e inglês
-  estilo.css     cores e medidas ficam no alto, em variáveis
-  tema.js        claro ou escuro, antes de pintar
-  sw.js          abre o app sem sinal
-  lib/           leitor de código de terceiros (zxing-wasm, licença junto)
+servidor/   nucleo, stock, conteo, catalogo, importar, informes, cuentas, aparato, integrar
+web/        base, local, lector, marco, pantallas
+ayuda/      a ajuda de quem usa
+docs/dev/   a documentação de quem programa
+pruebas/    os roteiros que abrem o app num navegador
+bodega.sh, instalar.sh, compose.yml, Dockerfile, Caddyfile   o servidor de produção
 ```
-
-Lista nova: `base/tabla.js` recebe as colunas e faz a tabela do PC e a ficha do celular.
-
-Informe novo: uma definição em `servidor/informes/listos.py`, com fonte, colunas, filtros e ordem. Coluna ou filtro novo: uma linha em `fuentes.py`. A tela, a exportação e o *Personalizar* saem daí, sem tela nova. A empresa de quem pede entra em toda consulta pelo montador, `consulta.py`.
-
-Texto novo: escreva em espanhol dentro de `t('Quedan {n}', { n })`. A própria frase é a chave. Ponha a tradução em `idiomas/pt.json` e `en.json`. Se faltar uma, aparece o espanhol e o teste avisa. O que a pessoa escreveu (nomes, notas) nunca passa por `t()`.
-
-Versão nova: mude `VERSION` em `servidor/nucleo/version.py`. O hash e a data saem do git na hora de ligar.
-
-Dentro de cada área do servidor: `api.py` tem os endereços, `consultas.py` só lê, e os outros arquivos têm as regras.
-Nas telas maiores a regra fica separada da tela: `movimiento.js` e `preparacion.js` não criam elementos.
 
 Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F6` traslado, `F8` contar, `F9` deixa pendente, `F10` registra, `Esc` cancela.
