@@ -1,13 +1,15 @@
 // Tudo que entrou, saiu e foi ajustado. Documento fechado não se edita: anula-se ou devolve-se.
 import {
-  api, avisar, cabeza, campo, conSigno, cuando, dia, dialogo, esAdmin, Falla, h, hora, icono, intentar, listaLarga,
-  medida, MOTIVO, num, numero, pesos, pregunta, tituloDoc, uuid, vacio,
+  api, avisar, cabeza, campo, clave, conSigno, corta, cuando, dia, dialogo, esAdmin, estado, etiquetaLotes, Falla, h, hora, icono, intentar,
+  listaLarga, medida, MOTIVO, num, numero, pesos, pregunta, red, tituloDoc, uuid, vacio,
 } from '../piezas.js';
 import { ir, repintar } from '../app.js';
 import { filaDoc } from './inicio.js';
-import { ciclo } from '../local.js';
+import { preparar } from './pedido.js';
+import { abiertoDeAqui, abiertosDeAqui, ciclo, conRespaldo } from '../local.js';
 
-const FILTROS = [['', 'Todos'], ['ENTRADA', 'Entradas'], ['SALIDA', 'Salidas'], ['AJUSTE', 'Ajustes'], ['CONTEO', 'Conteos'], ['revisar', 'Por revisar']];
+const filtros = () => [['', 'Todos'], estado.empresa.usa_pedidos && ['pendientes', 'Pendientes'], ['revisar', 'Por revisar'], ['ENTRADA', 'Entradas'],
+  ['SALIDA', 'Salidas'], ['TRASLADO', 'Traslados'], ['AJUSTE', 'Ajustes'], ['CONTEO', 'Conteos']].filter(Boolean);
 
 export async function documentos({ q }) {
   let filtro = q.get('filtro') || '', turno = 0, espera;
@@ -16,7 +18,7 @@ export async function documentos({ q }) {
     type: 'search', value: q.get('q') || '', placeholder: 'Número, contacto o factura', 'aria-label': 'Buscar documentos', autocomplete: 'off',
     oninput: () => { clearTimeout(espera); espera = setTimeout(cargar, 200); },
   });
-  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, FILTROS.map(([v, t]) =>
+  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, filtros().map(([v, t]) =>
     h('button', { type: 'button', 'aria-pressed': String(v === filtro), onclick: (ev) => {
       filtro = v;
       [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
@@ -28,12 +30,17 @@ export async function documentos({ q }) {
     if (filtro) p.set('filtro', filtro);
     if (/^#\/documentos(\?|$)/.test(location.hash)) history.replaceState(history.state, '', '#/documentos' + (p.size ? '?' + p : ''));
     const pedido = new URLSearchParams(p);
-    if (filtro && filtro !== 'revisar') { pedido.delete('filtro'); pedido.set('tipo', filtro); }
+    const pendientes = filtro === 'pendientes';
+    if (filtro && !pendientes && filtro !== 'revisar') { pedido.delete('filtro'); pedido.set('tipo', filtro); }
     let ultimo = '';
     const nodo = await listaLarga(
-      (pagina) => { pedido.set('pagina', pagina); return api('GET', 'documentos?' + pedido); },
-      (d) => { const g = dia(d.fecha); const f = filaDoc(d, hora(d.fecha)); return g === ultimo ? [f] : [h('h3', null, ultimo = g), f]; },
-      () => (filtro === 'revisar' ? vacio('Nada por revisar') : vacio('Sin documentos', texto || filtro ? 'Nada coincide con lo que buscas.' : 'Aquí aparecen las entradas, salidas y ajustes.')));
+      (pagina) => {
+        pedido.set('pagina', pagina);
+        const pedir = () => api('GET', 'documentos?' + pedido);
+        return pendientes ? conRespaldo(pedir, () => ({ filas: abiertosDeAqui(), hay_mas: false })) : pedir();
+      },
+      (d) => { if (pendientes) return [filaDoc(d)]; const g = dia(d.fecha); const f = filaDoc(d, hora(d.fecha)); return g === ultimo ? [f] : [h('h3', null, ultimo = g), f]; },
+      () => (filtro === 'revisar' ? vacio('Nada por revisar') : pendientes ? vacio('Nada pendiente', 'Aquí quedan los pedidos por preparar y las compras por llegar.') : vacio('Sin documentos', texto || filtro ? 'Nada coincide con lo que buscas.' : 'Aquí aparecen las entradas, salidas y ajustes.')));
     if (mio === turno) zona.replaceChildren(nodo);
   }
   await cargar();
@@ -41,23 +48,24 @@ export async function documentos({ q }) {
     h('div.filtros', null, h('div.buscador', null, icono('buscar'), input), chips), zona);
 }
 
-export async function documento({ arg }) {
-  return pintar(await api('GET', 'documentos/' + arg));
+export async function documento({ arg, q }) {
+  const d = await conRespaldo(() => api('GET', 'documentos/' + arg), () => abiertoDeAqui(arg));
+  return d.pendiente && d.estado === 'PENDIENTE' ? preparar(d, q) : pintar(d);
 }
 
 function pintar(d) {
-  const sale = d.tipo === 'SALIDA', conteo = d.tipo === 'CONTEO', ajuste = (conteo && d.estado === 'CERRADO') || (d.tipo === 'AJUSTE' && d.motivo !== 'ANULACION');
+  const sale = d.tipo === 'SALIDA', traslado = d.tipo === 'TRASLADO', derivados = d.derivados || [], hoy = clave(new Date()), conteo = d.tipo === 'CONTEO', ajuste = (conteo && d.estado === 'CERRADO') || (d.tipo === 'AJUSTE' && d.motivo !== 'ANULACION');
   const enlace = (x) => h('a', { href: '#/documentos/' + x.id }, tituloDoc(x));
   const dinero = (x) => (d.motivo === 'VENTA' ? x.precio : d.tipo === 'ENTRADA' ? x.costo : undefined);
   const btnAnular = h('button.peligro', { type: 'button', onclick: async () => {
-    const queHace = sale ? 'Lo que salió vuelve al stock.' : d.tipo === 'ENTRADA' ? 'Lo que entró se descuenta del stock.' : 'El stock vuelve a como estaba antes.';
+    const queHace = traslado ? `Lo movido vuelve a ${d.bodega}.` : sale ? 'Lo que salió vuelve al stock.' : d.tipo === 'ENTRADA' ? 'Lo que entró se descuenta del stock.' : 'El stock vuelve a como estaba antes.';
     if (!await pregunta(`¿Anular ${tituloDoc(d)}?`, `${queHace} El documento queda visible como anulado.`, 'Anular')) return;
     intentar(btnAnular, async () => { await api('POST', `documentos/${d.id}/anular`); avisar(`${tituloDoc(d)}: anulado.`); ciclo(); repintar(); });
   } }, 'Anular');
 
   return h('div.documento', null,
-    cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [MOTIVO[d.motivo], conteo && d.nota, d.contacto].filter(Boolean).join(' · ') }),
-    d.estado === 'ANULADO' && h('p.cinta', null, conteo ? 'Descartado. No cambió el stock.' : 'Anulado. Ya no cuenta en el stock.'),
+    cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [traslado ? `${d.bodega} → ${d.destino}` : MOTIVO[d.motivo], conteo && d.nota, d.contacto].filter(Boolean).join(' · ') }),
+    d.estado === 'ANULADO' && h('p.cinta', null, conteo || d.pendiente ? `${conteo ? 'Descartado' : 'Anulado'}. No cambió el stock.` : 'Anulado. Ya no cuenta en el stock.'),
     d.revisar && h('div.cinta.roja', null,
       h('p', null, 'Se registró después de los hechos y el stock puede no calzar. Cuenta el producto y ajústalo si hace falta.'),
       esAdmin() && h('button', { type: 'button', onclick: (ev) => intentar(ev.currentTarget, async () => {
@@ -67,25 +75,28 @@ function pintar(d) {
     h('dl.datos', null,
       [['Fecha', cuando(d.fecha)], ['Bodega', d.bodega], ['Registró', d.quien], d.externo && ['Documento N°', d.externo], d.nota && !conteo && ['Nota', d.nota]]
         .filter(Boolean).map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v)))),
-    (d.origen || d.derivados.length > 0) && h('p.nota', null,
-      d.origen && [d.motivo === 'ANULACION' ? 'Anula ' : d.motivo === 'CONTEO' ? 'Diferencias de ' : 'Devolución de ', enlace(d.origen), '. '],
-      d.derivados.map((x) => [x.motivo === 'ANULACION' ? 'Anulada por ' : x.motivo === 'CONTEO' ? 'Sus diferencias están en ' : 'Tiene la devolución ', enlace(x), x.estado === 'ANULADO' ? ' (anulada). ' : '. '])),
+    (d.origen || derivados.length > 0) && h('p.nota', null,
+      d.origen && [{ ANULACION: 'Anula ', CONTEO: 'Diferencias de ', DEVOLUCION: 'Devolución de ' }[d.motivo] || 'Es lo que faltó de ', enlace(d.origen), '. '],
+      derivados.map((x) => [{ ANULACION: 'Anulada por ', CONTEO: 'Sus diferencias están en ', DEVOLUCION: 'Tiene la devolución ' }[x.motivo] || 'Lo que faltó quedó en ', enlace(x), x.estado === 'ANULADO' ? ' (anulada). ' : '. '])),
     h('div.lista', null, d.lineas.map((x) => h('a.fila', { href: '#/productos/' + x.producto },
       h('span.crece', null, h('b', null, x.nombre),
-        h('small', null, x.sku, x.lote && ` · lote ${x.lote}`,
+        h('small', null, x.sku, x.lote && ` · lote ${x.lote}${x.vencimiento ? `, vence ${corta(x.vencimiento)}` : ''}`,
+          !d.pendiente && x.pedida > 0 && x.pedida !== x.hecha && ` · pedidas ${num(x.pedida)}`,
+          x.danada > 0 && ` · ${num(x.danada)} a ${estado.danados?.nombre || 'Dañados'}`,
           dinero(x) !== undefined && ` · ${pesos(dinero(x))} c/u`,
           x.devuelto > 0 && ` · devolvieron ${num(x.devuelto)}`,
-          ajuste && (conteo ? ` · sistema ${num(x.sistema)}, contado ${num(x.hecha)}` : ` · había ${num(x.sistema)}, quedó en ${num(x.hecha)}`))),
+          ajuste && (conteo ? ` · sistema ${num(x.sistema)}, contado ${num(x.hecha)}` : ` · había ${num(x.sistema)}, quedó en ${num(x.hecha)}`)),
+        x.lotes?.length > 0 && etiquetaLotes(x.lotes.map((l) => [l.lote, l.vencimiento, l.cantidad]), hoy)),
       h('span.derecha', null,
-        h('b.cifra', null, ajuste ? conSigno(Math.round((x.hecha - x.sistema) * 1000) / 1000) : num(x.hecha)),
-        dinero(x) !== undefined && h('small', null, pesos(x.hecha * dinero(x))))))),
-    d.total !== null && h('div.totales', null,
+        h('b.cifra', null, ajuste ? conSigno(Math.round((x.hecha - x.sistema) * 1000) / 1000) : num(d.pendiente ? x.pedida : x.hecha)),
+        !d.pendiente && dinero(x) !== undefined && h('small', null, pesos(x.hecha * dinero(x))))))),
+    d.total != null && h('div.totales', null,
       h('div.par', null, h('span', null, 'Neto'), h('span', null, pesos(d.neto))),
       h('div.par', null, h('span', null, 'IVA'), h('span', null, pesos(d.impuesto))),
       h('div.par.fuerte', null, h('span', null, 'Total'), h('b', null, pesos(d.total)))),
     d.neto_compra !== undefined && h('div.totales', null,
       h('div.par.fuerte', null, h('span', null, 'Neto de la compra'), h('b', null, pesos(d.neto_compra)))),
-    (d.se_anula || d.se_devuelve) && h('div.botones', null,
+    !red.sinSenal && (d.se_anula || d.se_devuelve) && h('div.botones', null,
       d.se_anula && btnAnular,
       d.se_devuelve && h('button', { type: 'button', onclick: () => devolver(d) }, 'Registrar devolución')));
 }

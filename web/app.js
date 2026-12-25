@@ -27,6 +27,7 @@ const RUTAS = [
   [/^productos\/(\d+)\/ajustar$/, ajuste, 'productos', 'ajusta'],
   [/^(entrada)$/, mover, 'entrada', 'mueve'],
   [/^(salida)$/, mover, 'salida', 'mueve'],
+  [/^(traslado)$/, mover, 'traslado', 'mueve'],
   [/^conteo$/, conteo, 'conteo', 'mueve'],
   [/^conteo\/revisar$/, revisar, 'conteo', 'mueve'],
   [/^pendientes$/, pendientes, 'mas', 'mueve'],
@@ -161,7 +162,8 @@ function moldura() {
       hayCamara() && h('button.escanear', { type: 'button', 'aria-label': 'Escanear', onclick: abrirCamara }, icono('codigo')),
       mueve() && enlace('documentos', 'documentos', 'Documentos'),
       enlace('mas', 'mas', 'Más'),
-      mueve() && h('div.rapidas', null, enlace('entrada', 'entrada', 'Entrada', 'F2'), enlace('salida', 'salida', 'Salida', 'F4'), enlace('conteo', 'conteo', 'Contar', 'F8'))),
+      mueve() && h('div.rapidas', null, enlace('entrada', 'entrada', 'Entrada', 'F2'), enlace('salida', 'salida', 'Salida', 'F4'),
+        estado.bodegas.length > 1 && enlace('traslado', 'traslado', 'Traslado', 'F6'), enlace('conteo', 'conteo', 'Contar', 'F8'))),
     main);
 }
 
@@ -300,7 +302,7 @@ if ('serviceWorker' in navigator) {
 const visible = (el) => el.offsetParent !== null;
 addEventListener('keydown', (ev) => {
   if (!estado.usuario || document.querySelector('dialog[open]')) return;
-  const atajo = { F2: 'entrada', F4: 'salida', F8: 'conteo' }[ev.key];
+  const atajo = { F2: 'entrada', F4: 'salida', F6: 'traslado', F8: 'conteo' }[ev.key];
   if (atajo) {
     if (mueve() && !ev.altKey && !ev.ctrlKey) { ev.preventDefault(); ir(atajo); }
     return;

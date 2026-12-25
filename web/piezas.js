@@ -29,6 +29,7 @@ const TRAZOS = {
   mas: 'M4 7h16M4 12h16M4 17h16',
   entrada: 'M12 3v11M7 10l5 5 5-5M4 16v5h16v-5',
   salida: 'M12 15V4M7 8l5-5 5 5M4 16v5h16v-5',
+  traslado: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4',
   buscar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16.5 16.5 21 21',
   volver: 'M15 5l-7 7 7 7',
   sigue: 'M9 5l7 7-7 7',
@@ -143,25 +144,33 @@ const zona = { timeZone: 'America/Santiago' };
 const fHora = new Intl.DateTimeFormat('es-CL', { ...zona, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fDia = new Intl.DateTimeFormat('es-CL', { ...zona, day: 'numeric', month: 'long' });
 const fDiaAno = new Intl.DateTimeFormat('es-CL', { ...zona, day: 'numeric', month: 'long', year: 'numeric' });
-const clave = (d) => new Intl.DateTimeFormat('en-CA', zona).format(d);
+const fClave = new Intl.DateTimeFormat('en-CA', zona);
+/** 2027-01-31, no fuso de Santiago. Datas assim se comparam como texto. */
+export const clave = (d) => fClave.format(d);
 export const hora = (iso) => fHora.format(new Date(iso));
 export function dia(iso) {
   const d = new Date(iso), hoy = clave(new Date()), k = clave(d);
   if (k === hoy) return 'Hoy';
   if (k === clave(new Date(Date.now() - 864e5))) return 'Ayer';
+  if (k === clave(new Date(Date.now() + 864e5))) return 'Mañana';
   return (k.slice(0, 4) === hoy.slice(0, 4) ? fDia : fDiaAno).format(d);
 }
 export const cuando = (iso) => (dia(iso) === 'Hoy' ? hora(iso) : `${dia(iso)}, ${hora(iso)}`);
 
-export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
+/** Data sem hora, como a de entrega: meio-dia não muda de dia em nenhum fuso do Chile. */
+export const diaSolo = (d) => dia(d + 'T12:00:00-04:00');
+export const corta = (d) => d.split('-').reverse().join('-');
+
+export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', TRASLADO: 'Traslado', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
 export const MOTIVO = {
   COMPRA: 'Compra', SALDO_INICIAL: 'Stock inicial', DEVOLUCION: 'Devolución de cliente',
-  VENTA: 'Venta', CONSUMO: 'Consumo interno', MERMA: 'Merma', DEV_PROVEEDOR: 'Devolución a proveedor',
+  TRASLADO: 'Traslado', VENTA: 'Venta', CONSUMO: 'Consumo interno', MERMA: 'Merma', DEV_PROVEEDOR: 'Devolución a proveedor',
   ROTO: 'Se rompió o venció', PERDIDA: 'Se perdió o robaron', ERROR: 'Error al registrar',
   OTRO: 'Otro motivo', ANULACION: 'Anulación', CONTEO: 'Diferencia de conteo',
   TODO: 'Toda la bodega', CATEGORIA: 'Categoría', PASILLO: 'Pasillo',
 };
-export const tituloDoc = (d) => `${TIPO[d.tipo]} ${num(d.numero)}`;
+/** Enquanto não fecha, a saída é um pedido e a entrada é uma compra. */
+export const tituloDoc = (d) => `${(d.pendiente && { SALIDA: 'Pedido', ENTRADA: 'Compra' }[d.tipo]) || TIPO[d.tipo]} ${num(d.numero)}`;
 
 // ------------------------------------------------------------ avisos e diálogos
 
@@ -297,6 +306,11 @@ export function cabeza(titulo, { volver, acciones, bajo } = {}) {
 
 export const vacio = (titulo, texto, ...acciones) =>
   h('div.vacio', null, h('h2', null, titulo), texto && h('p', null, texto), acciones.length > 0 && h('div.botones', null, acciones));
+
+/** Lista curta de lotes. `n` nulo não mostra quantidade. */
+export const etiquetaLotes = (lotes, hoy, avisa = 0) => lotes.length > 0 && h('div.lotes', null, lotes.map(([lote, vence, n]) =>
+  h('span.lote', { class: !vence ? '' : vence < hoy ? 'vencido' : avisa && vence <= clave(new Date(Date.now() + avisa * 864e5)) ? 'vence' : '' },
+    h('b', null, lote || 'sin lote'), vence && ` ${vence < hoy ? 'venció' : 'vence'} ${corta(vence)}`, n !== null && n !== undefined && ` · ${num(n)}`)));
 
 export const letrero = (ubicacion) => ubicacion && h('span.letrero', { title: 'Ubicación' }, ubicacion);
 

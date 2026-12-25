@@ -35,7 +35,7 @@ class Command(BaseCommand):
         ahora = timezone.now()
         marca = secrets.token_hex(2)
         clave = secrets.token_urlsafe(9)
-        e = Empresa.objects.create(nombre="Ferretería Ana")
+        e = Empresa.objects.create(nombre="Ferretería Ana", usa_pedidos=True, usa_lotes=True)
         ana = Usuario(empresa=e, nombre="Ana", email=f"ana-{marca}@demo.cl", rol="ADMIN")
         luis = Usuario(empresa=e, nombre="Luis", email=f"luis-{marca}@demo.cl", rol="BODEGA")
         for u in (ana, luis):
@@ -80,4 +80,22 @@ class Command(BaseCommand):
             if lineas:
                 mover(luis, "SALIDA", "VENTA", dias, central, lineas,
                       **({"contacto": roble.pk} if dias % 5 == 0 else {}))
+        # Um produto com vencimento em dois lotes, um pedido por preparar e uma compra por chegar.
+        hoy = timezone.localdate()
+        pega = Producto.objects.create(empresa=e, sku="PEG11", nombre="Pegamento de contacto 250 ml", categoria="Ferretería",
+                                       precio=2790, proveedor=sur, controla_lote=True)
+        Codigo.objects.create(empresa=e, producto=pega, codigo="780000100011")
+        ProductoBodega.objects.create(producto=pega, bodega=central, ubicacion="C-03", minimo=6, maximo=40)
+        for lote, n, dias in (("L-118", 4, 12), ("L-125", 18, 200)):
+            mover(ana, "ENTRADA", "COMPRA", 0, central, [{
+                "producto": pega.pk, "cantidad": n, "costo": 1250, "lote": lote,
+                "vencimiento": (hoy + timedelta(dias)).isoformat()}], contacto=sur.pk)
+        por_nombre = {p.nombre.split()[0]: p.pk for p, *_ in filas}
+        mover(ana, "SALIDA", "VENTA", 0, central, [
+            {"producto": por_nombre["Aceite"], "cantidad": 10}, {"producto": por_nombre["Cloro"], "cantidad": 2},
+            {"producto": pega.pk, "cantidad": 6}],
+            pendiente=True, contacto=roble.pk, entrega=(hoy + timedelta(1)).isoformat(), nota="Llamar antes de ir")
+        mover(luis, "ENTRADA", "COMPRA", 0, central, [
+            {"producto": por_nombre["Cloro"], "cantidad": 50}, {"producto": pega.pk, "cantidad": 20}],
+            pendiente=True, contacto=sur.pk, externo="45910")
         self.stdout.write(f"Administradora: {ana.email}\nBodega:         {luis.email}\nClave:          {clave}")

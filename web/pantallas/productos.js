@@ -1,9 +1,10 @@
 // Lista de produtos. No PC a mesma linha vira tabela.
-import { api, cabeza, cuando, enBodega, h, icono, letrero, listaLarga, mueve, num, pesos, red, vacio } from '../piezas.js';
+import { api, cabeza, cuando, enBodega, estado, h, icono, letrero, listaLarga, mueve, num, pesos, red, vacio } from '../piezas.js';
 import { buscarAqui, conRespaldo, local, porCodigo } from '../local.js';
 import { ir } from '../app.js';
 
-const FILTROS = [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], ['inactivos', 'Desactivados']];
+const filtros = () => [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], estado.empresa.usa_lotes && ['vence', 'Por vencer'],
+  ['inactivos', 'Desactivados']].filter(Boolean);
 
 export async function productos({ q }) {
   let texto = q.get('q') || '', filtro = q.get('filtro') || '', turno = 0, espera;
@@ -21,7 +22,7 @@ export async function productos({ q }) {
       else cargar();
     },
   });
-  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, FILTROS.map(([v, t]) =>
+  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, filtros().map(([v, t]) =>
     h('button', { type: 'button', 'aria-pressed': String(v === filtro), onclick: (ev) => {
       filtro = v;
       [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));

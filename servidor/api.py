@@ -2,6 +2,7 @@
 Regra de estoque fica em motor.py; SQL de leitura fica em listas.py."""
 import hashlib
 import hmac
+import ipaddress
 import json
 import mimetypes
 import time
@@ -15,7 +16,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import path
@@ -24,7 +25,7 @@ from django.utils import timezone
 from . import conteo, importar, listas, motor, rut
 from . import validar as v
 from .models import (
-    Bodega, Codigo, Contacto, Documento, Empresa, Movimiento, Producto, ProductoBodega,
+    Bodega, Codigo, Contacto, Documento, Empresa, Intento, Movimiento, Producto, ProductoBodega,
     Registro, Saldo, Usuario,
 )
 from .validar import Aviso
@@ -202,15 +203,16 @@ def _yo(request):
 
 def _quien(u):
     e = u.empresa
+    bodegas = list(Bodega.objects.filter(empresa=e, activa=True))
     return {
         "usuario": {"id": u.pk, "nombre": u.nombre, "email": u.email, "rol": u.rol,
                     "tiene_pin": bool(u.pin)},
         "empresa": {"nombre": e.nombre, "iva": e.iva, "minutos_bloqueo": e.minutos_bloqueo,
-                    "vende_sin_stock": e.vende_sin_stock,
+                    "vende_sin_stock": e.vende_sin_stock, "usa_pedidos": e.usa_pedidos,
+                    "usa_lotes": e.usa_lotes, "dias_aviso": e.dias_aviso,
                     "puede_ajustar": u.es_admin or (u.rol == BODEGA and e.bodega_ajusta)},
-        "bodegas": list(
-            Bodega.objects.filter(empresa=e, activa=True, tipo=Bodega.NORMAL).values("id", "nombre")
-        ),
+        "bodegas": [{"id": b.pk, "nombre": b.nombre} for b in bodegas if b.tipo == Bodega.NORMAL],
+        "danados": next(({"id": b.pk, "nombre": b.nombre} for b in bodegas if b.tipo == Bodega.DANADOS), None),
         "conteos": _conteos_abiertos(u),
     }
 
@@ -225,13 +227,31 @@ def yo(request, datos):
 FALLOS, ESPERA = 5, timedelta(minutes=15)
 
 
-def _demasiados_fallos(usuario):
-    intentos = Registro.objects.filter(objeto="usuario", objeto_id=usuario.pk)
-    ultimo = intentos.filter(accion="ingreso").order_by("-id").first()
-    fallos = intentos.filter(accion="ingreso_fallido", fecha__gt=timezone.now() - ESPERA)
-    if ultimo:
-        fallos = fallos.filter(id__gt=ultimo.pk)
-    return fallos.count() >= FALLOS
+def _origen(request):
+    """De onde vem o pedido. Em produção só o Caddy chega aqui, e é ele quem escreve o último endereço."""
+    texto = request.META.get("REMOTE_ADDR", "")
+    if not settings.DEBUG:
+        texto = request.headers.get("X-Forwarded-For", texto).rsplit(",", 1)[-1].strip()
+    try:
+        ip = ipaddress.ip_address(texto)
+    except ValueError:
+        return ""
+    # Em IPv6 cada casa recebe um bloco inteiro: conta o bloco, não o endereço.
+    return str(ip if ip.version == 4 else ipaddress.ip_network((ip, 64), strict=False))
+
+
+def _topes(request, email):
+    """Erros que se aceitam em 15 minutos. O primeiro limite é por correio e lugar: quem erra
+    de propósito se tranca sozinho, não tranca o dono da conta. Conta e correio que não existe dão igual."""
+    ip = _origen(request)
+    resumen = lambda t: hashlib.sha256(t.encode()).hexdigest()  # noqa: E731
+    return {resumen(f"{email} {ip}"): FALLOS, resumen(ip): 50, resumen(email): 100}
+
+
+def _demasiados(topes):
+    van = dict(Intento.objects.filter(llave__in=topes, fecha__gt=timezone.now() - ESPERA)
+               .values_list("llave").annotate(Count("id")))
+    return any(van.get(k, 0) >= tope for k, tope in topes.items())
 
 
 def _abrir(request, usuario):
@@ -247,15 +267,19 @@ def entrar(request, datos):
     clave = datos.get("clave")
     if not isinstance(clave, str) or not clave or len(clave) > 200:
         raise Aviso("Falta la clave.")
-    conocido = Usuario.objects.filter(email=email).first()
-    if conocido and _demasiados_fallos(conocido):
+    topes = _topes(request, email)
+    if _demasiados(topes):
         raise Aviso("Demasiados intentos. Espera 15 minutos.", 429)
     usuario = authenticate(request, username=email, password=clave)
     if not usuario:
+        Intento.objects.filter(fecha__lt=timezone.now() - ESPERA).delete()
+        Intento.objects.bulk_create(Intento(llave=k) for k in topes)
+        conocido = Usuario.objects.filter(email=email).first()
         if conocido:
             Registro.objects.create(empresa_id=conocido.empresa_id, accion="ingreso_fallido",
                                     objeto="usuario", objeto_id=conocido.pk)
         raise Aviso("Correo o clave incorrectos.", 400)
+    Intento.objects.filter(llave=next(iter(topes))).delete()
     _abrir(request, usuario)
     return _yo(request)
 
@@ -300,29 +324,35 @@ def desbloquear(request, datos):
     bien = (isinstance(pin, str) and u.pin and check_password(pin, u.pin)) or (
         isinstance(clave, str) and u.check_password(clave)
     )
-    if not bien:
-        malos = request.session.get("pin_malos", 0) + 1
-        request.session["pin_malos"] = malos
-        if malos >= FALLOS:
-            logout(request)
-            raise Aviso("Demasiados intentos. Entra con tu correo.", 401, "entrar")
-        raise Aviso("No coincide. Prueba de nuevo.")
-    request.session["pin_malos"] = 0
+    _es_la_persona(request, bien, "No coincide. Prueba de nuevo.")
     request.session["visto"] = time.time()
     return _yo(request)
 
 
+def _es_la_persona(request, bien, texto):
+    """PIN ou clave de quem já entrou. Na quinta vez errada, a sessão termina."""
+    malos = 0 if bien else request.session.get("pin_malos", 0) + 1
+    request.session["pin_malos"] = malos
+    if malos >= FALLOS:
+        logout(request)
+        raise Aviso("Demasiados intentos. Entra con tu correo.", 401, "entrar")
+    if not bien:
+        raise Aviso(texto)
+
+
 def cambiar_yo(request, datos):
-    u = request.user
+    u, pin, clave = request.user, datos.get("pin"), datos.get("clave")
+    if not {"pin", "clave_nueva"} & set(datos):
+        return _yo(request)
+    if "pin" in datos and not (isinstance(pin, str) and pin.isascii() and pin.isdigit() and len(pin) == 4):
+        raise Aviso("El PIN son 4 números.")
+    # O PIN também pede a clave: quem acha o aparelho aberto não pode deixar um PIN próprio.
+    _es_la_persona(request, isinstance(clave, str) and u.check_password(clave), "Tu clave actual no coincide.")
     if "pin" in datos:
-        pin = datos["pin"]
-        if not isinstance(pin, str) or not (pin.isascii() and pin.isdigit() and len(pin) == 4):
-            raise Aviso("El PIN son 4 números.")
         u.pin = make_password(pin)
         u.save(update_fields=["pin"])
+        _anotar(request, "pin", u)
     if "clave_nueva" in datos:
-        if not isinstance(datos.get("clave"), str) or not u.check_password(datos["clave"]):
-            raise Aviso("La clave actual no coincide.")
         u.set_password(_clave_nueva(datos["clave_nueva"], u))
         u.save(update_fields=["password"])
         update_session_auth_hash(request, u)
@@ -343,7 +373,17 @@ def sincronizar(request, datos):
     if u.rol != CONSULTA and datos.get("contactos"):
         r["contactos"] = list(Contacto.objects.filter(empresa_id=u.empresa_id, activo=True)
                               .values("id", "nombre", "es_proveedor", "es_cliente")[:2000])
+    # Criar, entregar ou anular um pendente sempre sobe a versão: sem versão nova, nada mudou aqui.
+    if u.rol != CONSULTA and (completo or version > desde):
+        r["abiertos"] = [_abierto(d, u) for d in _para_lista(_abiertos(u.empresa_id))]
     return r
+
+
+def _abiertos(empresa_id):
+    """Pedidos e compras que ainda não fecharam. O que tem data de entrega vem primeiro."""
+    return Documento.objects.filter(
+        empresa_id=empresa_id, estado=Documento.PENDIENTE, tipo__in=[Documento.SALIDA, Documento.ENTRADA]
+    ).order_by(F("entrega").asc(nulls_last=True), "id")
 
 
 # ---------------------------------------------------------------- inicio
@@ -366,8 +406,7 @@ def inicio(request, datos):
     r = listas.pendientes(b.empresa_id, b.pk)
     r["ultimos"], r["conteos"] = [], _conteos_abiertos(request.user)
     if request.user.rol != CONSULTA:
-        docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION").exclude(
-            tipo=Documento.CONTEO, estado__in=[Documento.PENDIENTE, Documento.ANULADO])
+        docs = Documento.objects.filter(empresa_id=b.empresa_id, cerrado__isnull=False).exclude(motivo="ANULACION")
         r["ultimos"] = [_fila_doc(d, request.user) for d in _para_lista(docs)[:5]]
     return r
 
@@ -401,6 +440,7 @@ def _ficha(request, p):
     d = {
         "id": p.pk, "sku": p.sku, "nombre": p.nombre, "categoria": p.categoria,
         "unidad": p.unidad, "precio": p.precio, "activo": p.activo, "costo": p.costo,
+        "controla_lote": p.controla_lote, "lotes": listas.lotes(e.pk, p.pk) if p.controla_lote else [],
         "margen": round((neto - p.costo) / neto * 100) if neto and p.costo else None,
         "valor": round(sum(s["fisico"] for s in stock) * p.costo),
         "proveedor": {"id": p.proveedor.pk, "nombre": p.proveedor.nombre} if p.proveedor else None,
@@ -443,7 +483,7 @@ def ver_codigo(request, datos, codigo):
     s = next(x for x in listas.stock(e, p.pk) if x["bodega"] == b.pk)
     return _ver_costo(request.user, {
         "id": p.pk, "nombre": p.nombre, "sku": p.sku, "unidad": p.unidad, "precio": p.precio,
-        "activo": p.activo, "costo": p.costo, "disponible": s["disponible"],
+        "activo": p.activo, "costo": p.costo, "disponible": s["disponible"], "controla_lote": p.controla_lote,
         "ubicacion": s["ubicacion"], "factor": c.factor if c else 1,
     })
 
@@ -471,6 +511,13 @@ def _datos_producto(request, datos, p=None):
         otro = otro.exclude(pk=p.pk if p else None).first()
         if otro:
             raise Aviso(f"Ese SKU ya es de {otro.nombre}.", 409)
+    if "controla_lote" in datos:
+        c["controla_lote"] = v.si_no(datos["controla_lote"], "vencimiento")
+        antes = p.controla_lote if p else False
+        if c["controla_lote"] and not antes and not request.user.empresa.usa_lotes:
+            raise Aviso("Activa los lotes en Empresa y opciones.")
+        if antes and not c["controla_lote"] and Saldo.objects.filter(producto=p).exclude(lote="").exclude(cantidad=0):
+            raise Aviso("Todavía hay lotes con stock. Déjalos en cero antes de quitar el vencimiento.", 409)
     return c
 
 
@@ -578,13 +625,32 @@ def ver_categorias(request, datos):
 
 
 def _para_lista(docs):
-    return docs.select_related("bodega", "contacto", "creado_por").prefetch_related("lineas__producto")
+    return docs.select_related("bodega", "destino", "contacto", "creado_por", "origen").prefetch_related(
+        "lineas__producto")
+
+
+def _pendiente(d):
+    """Pedido ou compra por chegar. Continua assim se foi anulado antes de fechar."""
+    return d.cerrado is None and d.tipo in (Documento.SALIDA, Documento.ENTRADA)
+
+
+def _abierto(d, u):
+    """O pendente inteiro: o aparelho guarda para preparar sem sinal."""
+    return {**_fila_doc(d, u), "bodega_id": d.bodega_id, "contacto_id": d.contacto_id, "nota": d.nota,
+            "origen": _enlace(d.origen), "se_anula": _se_anula(u, d),
+            "lineas": [_ver_costo(u, {
+                "producto": x.producto_id, "nombre": x.producto.nombre, "sku": x.producto.sku,
+                "unidad": x.producto.unidad, "controla_lote": x.producto.controla_lote,
+                "pedida": x.pedida, "precio": x.precio, "costo": x.costo}) for x in d.lineas.all()]}
 
 
 def _fila_doc(d, usuario):
     lineas = list(d.lineas.all())
-    signo = {"ENTRADA": 1, "SALIDA": -1}.get(d.tipo)
-    if signo:
+    signo = {"ENTRADA": 1, "SALIDA": -1, "TRASLADO": 1}.get(d.tipo)
+    pendiente = _pendiente(d)
+    if pendiente:
+        cantidad = sum(x.pedida for x in lineas)
+    elif signo:
         cantidad = signo * sum(x.hecha for x in lineas)
     elif d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         cantidad = None
@@ -592,6 +658,7 @@ def _fila_doc(d, usuario):
         cantidad = sum(x.hecha - (x.sistema or 0) for x in lineas)
     return {
         "id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero, "estado": d.estado,
+        "pendiente": pendiente, "entrega": d.entrega, "destino": d.destino.nombre if d.destino else None,
         "fecha": d.fecha, "bodega": d.bodega.nombre, "externo": d.externo, "revisar": d.revisar,
         "contacto": d.contacto.nombre if d.contacto else None, "quien": d.creado_por.nombre,
         "cantidad": cantidad, "productos": len(lineas),
@@ -606,7 +673,9 @@ def ver_documentos(request, datos):
     docs = Documento.objects.filter(empresa_id=request.user.empresa_id)
     if datos.get("filtro") == "revisar":
         docs = docs.filter(revisar=True)
-    if datos.get("tipo") in ("ENTRADA", "SALIDA", "AJUSTE", "CONTEO"):
+    if datos.get("filtro") == "pendientes":
+        docs = _abiertos(request.user.empresa_id)
+    if datos.get("tipo") in ("ENTRADA", "SALIDA", "TRASLADO", "AJUSTE", "CONTEO"):
         docs = docs.filter(tipo=datos["tipo"])
     q = v.texto(datos.get("q"), "la búsqueda", 60)
     if q:
@@ -615,14 +684,23 @@ def ver_documentos(request, datos):
             busca |= Q(numero=int(q))
         docs = docs.filter(busca)
     salto = _pagina(datos)
-    filas = _para_lista(docs.order_by("-fecha", "-id"))[salto:salto + PAGINA + 1]
+    if datos.get("filtro") != "pendientes":
+        docs = docs.order_by("-fecha", "-id")
+    filas = _para_lista(docs)[salto:salto + PAGINA + 1]
     return _con_mas([_fila_doc(d, request.user) for d in filas])
 
 
 def _documento(request, d):
     u = request.user
-    d = Documento.objects.select_related("bodega", "contacto", "creado_por", "origen").get(pk=d.pk)
+    d = _para_lista(Documento.objects.filter(pk=d.pk)).get()
+    if _pendiente(d):
+        return _abierto(d, u)
     r = _fila_doc(d, u)
+    salio = {}  # de que lotes saiu cada produto
+    if d.tipo in (Documento.SALIDA, Documento.TRASLADO):
+        for m in d.movimientos.filter(cantidad__lt=0).exclude(lote="").order_by("id"):
+            salio.setdefault(m.producto_id, []).append(
+                {"lote": m.lote, "vencimiento": m.vencimiento, "cantidad": -m.cantidad})
     devuelto = dict(
         Movimiento.objects.filter(documento__origen=d, documento__motivo="DEVOLUCION",
                                   documento__estado=Documento.CERRADO)
@@ -634,6 +712,7 @@ def _documento(request, d):
             "producto": x.producto_id, "nombre": x.producto.nombre, "sku": x.producto.sku,
             "unidad": x.producto.unidad, "lote": x.lote, "vencimiento": x.vencimiento,
             "hecha": conteo.contado(x), "sistema": x.sistema, "precio": x.precio, "costo": x.costo,
+            "pedida": x.pedida, "danada": x.danada, "lotes": salio.get(x.producto_id, []),
             "devuelto": devuelto.get(x.producto_id, 0),
         }))
     total = sum(round(x.hecha * x.precio) for x in d.lineas.all())
@@ -652,6 +731,8 @@ def _documento(request, d):
 
 
 def _se_anula(u, d):
+    if _pendiente(d):
+        return d.estado == Documento.PENDIENTE and (u.es_admin or d.creado_por_id == u.pk)
     if d.estado != Documento.CERRADO or d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         return False
     return u.es_admin or (
@@ -661,7 +742,7 @@ def _se_anula(u, d):
 
 def _enlace(d):
     return d and {"id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero,
-                  "estado": d.estado}
+                  "estado": d.estado, "pendiente": _pendiente(d)}
 
 
 @solo(ADMIN, BODEGA)
@@ -687,7 +768,17 @@ def cambiar_documento(request, datos, pk):
 
 @solo(ADMIN, BODEGA)
 def anular_documento(request, datos, pk):
-    return _documento(request, motor.anular(request.user, pk))
+    d = motor.anular(request.user, pk)
+    if _pendiente(d):  # não gera documento inverso: anota aqui quem anulou
+        _anotar(request, "anulado", d)
+    return _documento(request, d)
+
+
+@solo(ADMIN, BODEGA)
+def entregar_documento(request, datos, pk):
+    d = motor.entregar(request.user, pk, datos)
+    resto = d.derivados.filter(estado=Documento.PENDIENTE).first()
+    return {**_documento(request, d), "resto": _enlace(resto)}
 
 
 @solo(ADMIN, BODEGA)
@@ -960,8 +1051,8 @@ def cambiar_usuario(request, datos, pk):
     return {k: getattr(u, k) for k in CAMPOS_USUARIO}
 
 
-CAMPOS_EMPRESA = ("nombre", "rut", "giro", "direccion", "comuna", "vende_sin_stock",
-                  "bodega_ajusta", "tolerancia_conteo", "minutos_bloqueo")
+CAMPOS_EMPRESA = ("nombre", "rut", "giro", "direccion", "comuna", "vende_sin_stock", "usa_pedidos",
+                  "usa_lotes", "dias_aviso", "bodega_ajusta", "tolerancia_conteo", "minutos_bloqueo")
 
 
 @solo(ADMIN)
@@ -979,9 +1070,21 @@ def cambiar_empresa(request, datos):
     for campo in ("giro", "direccion", "comuna"):
         if campo in datos:
             c[campo] = v.texto(datos[campo], campo)
-    for campo in ("vende_sin_stock", "bodega_ajusta"):
+    for campo in ("vende_sin_stock", "bodega_ajusta", "usa_pedidos", "usa_lotes"):
         if campo in datos:
             c[campo] = v.si_no(datos[campo], campo)
+    # Desligar esconde as telas: não pode sobrar nada preso atrás delas.
+    e = request.user.empresa
+    if c.get("usa_pedidos") is False and _abiertos(e.pk).exists():
+        raise Aviso("Todavía hay pedidos o compras pendientes. Ciérralos o anúlalos primero.", 409)
+    if c.get("usa_lotes") is False:
+        n = Producto.objects.filter(empresa=e, controla_lote=True).count()
+        if n:
+            raise Aviso(f"Hay {n} productos con vencimiento. Quítaselo a cada uno en su ficha primero.", 409)
+    if "dias_aviso" in datos:
+        c["dias_aviso"] = v.entero(datos["dias_aviso"], "los días")
+        if c["dias_aviso"] > 365:
+            raise Aviso("El aviso puede ser de hasta 365 días.")
     if "tolerancia_conteo" in datos:
         c["tolerancia_conteo"] = v.numero(datos["tolerancia_conteo"] or 0, "la tolerancia")
     if "minutos_bloqueo" in datos:
@@ -1050,6 +1153,7 @@ urlpatterns = [
     path("api/documentos/<int:pk>", ruta(GET=ver_documento, PATCH=cambiar_documento)),
     path("api/documentos/<int:pk>/anular", ruta(POST=anular_documento)),
     path("api/documentos/<int:pk>/devolver", ruta(POST=devolver_documento)),
+    path("api/documentos/<int:pk>/entregar", ruta(POST=entregar_documento)),
     path("api/sync", ruta(GET=sincronizar)),
     path("api/conteos", ruta(GET=ver_conteos, POST=abrir_conteo)),
     path("api/conteos/<int:pk>", ruta(GET=ver_conteo)),

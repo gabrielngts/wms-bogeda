@@ -93,8 +93,6 @@ def _contar_uno(usuario, doc, lineas, cruda):
         if p.pk in lineas:
             lineas.pop(p.pk).delete()
         return {"estado": "ok", "cantidad": None}
-    if p.controla_lote:
-        raise Aviso(f"{p.nombre} se controla por lote y todavía no se puede contar aquí.")
     n = v.numero(cruda.get("cantidad"), p.nombre)
     if p.unidad == "UN" and n % 1:
         raise Aviso(f"{p.nombre} se cuenta en unidades enteras.")
@@ -194,10 +192,36 @@ def _ajustar(empresa, usuario, conteo, cambios):
     lineas, libro = [], motor.Libro(ajuste, usuario, {x.producto_id for x, _ in cambios})
     for x, dif in cambios:
         p = x.producto
-        queda = libro.mover(p, conteo.bodega_id, "", None, dif, p.costo)
-        lineas.append(Linea(documento=ajuste, producto=p, sistema=queda - dif, hecha=queda, costo=p.costo))
+        for lote, vence, n in _por_lote(libro, p, conteo.bodega_id, dif):
+            s = libro.saldo(p.pk, conteo.bodega_id, lote)
+            habia = s.cantidad if s else CERO
+            libro.mover(p, conteo.bodega_id, lote, vence, n, p.costo)
+            lineas.append(Linea(documento=ajuste, producto=p, lote=lote, vencimiento=vence,
+                                sistema=habia, hecha=habia + n, costo=p.costo))
     Linea.objects.bulk_create(lineas)
     libro.cerrar(empresa)
+
+
+def _por_lote(libro, p, bodega_id, dif):
+    """Conta-se o produto inteiro. O que falta sai do lote que vence primeiro; o que sobra entra no último."""
+    lotes = sorted((s for s in libro.saldos[p.pk].values() if s.bodega_id == bodega_id),
+                   key=lambda s: (s.vencimiento is None, s.vencimiento or timezone.localdate(), s.lote))
+    r = []
+    for s in lotes:
+        # Falta: tira do que há. Sobra: primeiro cobre o lote que ficou negativo por uma venda sem sinal.
+        n = max(dif, -s.cantidad) if dif < 0 < s.cantidad else min(dif, -s.cantidad) if s.cantidad < 0 < dif else CERO
+        if n:
+            r.append([s.lote, s.vencimiento, n])
+            dif -= n
+    if dif:
+        con_fecha = [s for s in lotes if s.vencimiento]
+        lote, vence = (con_fecha[-1].lote, con_fecha[-1].vencimiento) if con_fecha and dif > 0 else ("", None)
+        igual = next((x for x in r if x[0] == lote), None)
+        if igual:
+            igual[2] += dif
+        else:
+            r.append([lote, vence, dif])
+    return r
 
 
 def descartar(usuario, pk):

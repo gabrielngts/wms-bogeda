@@ -235,7 +235,7 @@ class Sync(Base, TestCase):
         self.assertEqual({p["id"] for p in a["productos"]}, {self.p.pk, q.pk})
         p = next(p for p in a["productos"] if p["id"] == self.p.pk)
         self.assertEqual(p["codigos"], [["780001", 12]])
-        self.assertEqual(p["stock"][str(self.central.pk)][:2], [20, 20])
+        self.assertEqual(p["stock"][str(self.central.pk)][:3], [20, 0, 0])
         self.assertEqual(self.pide(desde=a["version"])["productos"], [])
         d = self.sale(5)
         b = self.pide(desde=a["version"])

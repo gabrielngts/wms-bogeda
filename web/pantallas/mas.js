@@ -18,7 +18,7 @@ export async function mas({ q }) {
       esAdmin() && enlace('#/mas/importar', 'Importar desde Excel', 'Productos con su stock, o las ventas del día'),
       esAdmin() && enlace('#/mas/bodegas', 'Bodegas', 'Los lugares donde guardas productos'),
       esAdmin() && enlace('#/mas/usuarios', 'Usuarios', 'Quién entra y qué puede hacer'),
-      esAdmin() && enlace('#/mas/empresa', 'Empresa y opciones', 'Datos, ventas sin stock, ajustes y bloqueo'))),
+      esAdmin() && enlace('#/mas/empresa', 'Empresa y opciones', 'Datos, pedidos, vencimientos, ajustes y bloqueo'))),
     h('section', null, h('h2', null, `${estado.usuario.nombre} · ${ROL[estado.usuario.rol]}`), h('div.lista', null,
       boton(estado.usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN', '4 números para volver a entrar rápido', pin),
       boton('Cambiar clave', estado.usuario.email, clave),
@@ -28,7 +28,8 @@ export async function mas({ q }) {
 async function pin() {
   let nuevo;
   const yo = await formulario(estado.usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN',
-    [{ k: 'pin', nombre: 'PIN de 4 números', tipo: 'password', teclado: 'numeric', maximo: 4, auto: 'new-password' }], null,
+    [{ k: 'pin', nombre: 'PIN de 4 números', tipo: 'password', teclado: 'numeric', maximo: 4, auto: 'new-password' },
+      { k: 'clave', nombre: 'Tu clave actual', tipo: 'password', auto: 'current-password', maximo: 200 }], null,
     (d) => { nuevo = d.pin; return api('PATCH', 'yo', d); });
   if (yo) { await guardarPin(nuevo); empezar(yo); avisar('PIN guardado.'); }
 }
@@ -110,6 +111,9 @@ export async function empresa() {
     { k: 'direccion', nombre: 'Dirección' }, { k: 'comuna', nombre: 'Comuna' },
   ];
   const opciones = [
+    { k: 'usa_pedidos', nombre: 'Usar pedidos y compras por llegar', si_no: true, ayuda: 'Guardas lo que te piden y queda reservado hasta entregarlo. También anotas lo que compraste y todavía no llega.' },
+    { k: 'usa_lotes', nombre: 'Usar lotes y vencimiento', si_no: true, ayuda: 'Para alimentos, cosméticos o químicos. Después marcas qué productos tienen vencimiento.' },
+    { k: 'dias_aviso', nombre: 'Avisar lo que vence con cuántos días', numero: true },
     { k: 'vende_sin_stock', nombre: 'Vender sin stock', si_no: true, ayuda: 'La salida pasa aunque no alcance y el stock queda en negativo. Sirve si registras la compra después.' },
     { k: 'bodega_ajusta', nombre: 'Bodega puede ajustar', si_no: true, ayuda: 'Los usuarios de bodega corrigen el stock sin pedir permiso. Cada ajuste queda con su nombre.' },
     { k: 'tolerancia_conteo', nombre: 'Al contar, volver a contar si la diferencia pasa de', numero: true, ayuda: 'Con 0, toda diferencia se cuenta dos veces antes de cerrar.' },
@@ -128,7 +132,8 @@ export async function empresa() {
     h('section', null, h('h2', null, 'Datos', h('button.quieto', { type: 'button', onclick: abrir('Datos de la empresa', datos) }, 'Cambiar')),
       h('div.papel', null, datos.map((c) => fila(c.nombre, e[c.k] || 'sin completar')))),
     h('section', null, h('h2', null, 'Opciones', h('button.quieto', { type: 'button', onclick: abrir('Opciones', opciones) }, 'Cambiar')),
-      h('div.papel', null, fila('Vender sin stock', si(e.vende_sin_stock)), fila('Bodega puede ajustar', si(e.bodega_ajusta)),
+      h('div.papel', null, fila('Usar pedidos y compras por llegar', si(e.usa_pedidos)), fila('Usar lotes y vencimiento', si(e.usa_lotes)),
+        e.usa_lotes && fila('Avisar lo que vence', `${num(e.dias_aviso)} días antes`), fila('Vender sin stock', si(e.vende_sin_stock)), fila('Bodega puede ajustar', si(e.bodega_ajusta)),
         fila('Volver a contar si la diferencia pasa de', num(e.tolerancia_conteo)),
         fila('Pedir PIN después de', minutos.find(([m]) => m === e.minutos_bloqueo)[1]))));
 }

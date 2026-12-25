@@ -16,8 +16,8 @@ from django.utils import timezone
 
 from . import listas, motor, rut
 from .models import (
-    Bodega, Codigo, Contacto, Documento, Empresa, Movimiento, Producto, ProductoBodega, Registro,
-    Saldo, Usuario,
+    Bodega, Codigo, Contacto, Documento, Empresa, Intento, Movimiento, Producto, ProductoBodega,
+    Registro, Saldo, Usuario,
 )
 from .validar import Aviso, bonito
 
@@ -150,7 +150,8 @@ class Motor(Base, TestCase):
     def test_t29_lote_vencido_no_se_vende(self):
         y = self.producto("YOG", "Yogur", controla_lote=True)
         hoy = timezone.localdate()
-        self.entra(5, 300, y, linea={"lote": "V", "vencimiento": str(hoy - timedelta(1))})
+        self.entra(5, 300, y, linea={"lote": "V", "vencimiento": str(hoy + timedelta(1))})
+        Saldo.objects.filter(lote="V").update(vencimiento=hoy - timedelta(1))  # venceu na prateleira
         self.entra(2, 300, y, linea={"lote": "N", "vencimiento": str(hoy + timedelta(9))})
         self.falla("Solo quedan 2 de Yogur.", self.sale, 3, y)
         fila = next(s for s in listas.stock(self.e.pk, y.pk) if s["bodega"] == self.central.pk)
@@ -484,15 +485,44 @@ class Api(Base, TestCase):
         self.assertEqual([b["nombre"] for b in r.json()["bodegas"]], ["Central"])
         self.assertEqual(self.post(Client(), "cuenta", **datos).status_code, 409)
         c = Client()
-        for _ in range(5):
-            self.assertEqual(self.post(c, "entrar", email="eva@taller.cl", clave="no").status_code, 400)
-        self.assertEqual(self.post(c, "entrar", email="eva@taller.cl", clave="martillo-97").status_code, 429)
-        Registro.objects.update(fecha=timezone.now() - timedelta(minutes=16))
+        # Um correio que não existe responde igual: não se descobre quem tem conta.
+        for correo in ("eva@taller.cl", "nadie@taller.cl"):
+            for _ in range(5):
+                self.assertEqual(self.post(c, "entrar", email=correo, clave="no").status_code, 400)
+            self.assertEqual(self.post(c, "entrar", email=correo, clave="martillo-97").status_code, 429)
+        Intento.objects.update(fecha=timezone.now() - timedelta(minutes=16))
         self.assertEqual(self.post(c, "entrar", email="EVA@taller.cl", clave="martillo-97").status_code, 200)
 
+    def test_quien_ataca_no_tranca_al_dueno(self):
+        def entrar(ip, clave, correo):
+            return Client().post("/api/entrar", {"email": correo, "clave": clave}, "application/json",
+                                 HTTP_X_FORWARDED_FOR=ip).status_code
+
+        self.admin.set_password("martillo-97")
+        self.admin.save()
+        ana = self.admin.email
+        for i in range(5):
+            # O começo da lista vem de quem pede e não vale nada.
+            self.assertEqual(entrar(f"10.0.0.{i}, 200.1.1.1", "no", ana), 400)
+        self.assertEqual(entrar("200.1.1.1", "martillo-97", ana), 429)
+        self.assertEqual(entrar("200.2.2.2", "martillo-97", ana), 200)
+        # Um lugar só provando muitos correios também para.
+        for i in range(45):
+            self.assertEqual(entrar("200.1.1.1", "no", f"n{i}@demo.cl"), 400)
+        self.assertEqual(entrar("200.1.1.1", "no", "otro@demo.cl"), 429)
+        for i in range(5):
+            self.assertEqual(entrar(f"2001:db8:1:2::{i + 1}", "no", ana), 400)
+        self.assertEqual(entrar("2001:db8:1:2::99", "martillo-97", ana), 429)
+
     def test_pin(self):
-        self.assertEqual(self.patch(self.a, "yo", pin="12a4").status_code, 400)
-        self.assertEqual(self.patch(self.a, "yo", pin="4821").status_code, 200)
+        clave = "martillo-97"
+        self.admin.set_password(clave)
+        self.admin.save()
+        self.a = self.cliente(self.admin)
+        self.assertEqual(self.patch(self.a, "yo", pin="12a4", clave=clave).status_code, 400)
+        self.assertEqual(self.patch(self.a, "yo", pin="4821").status_code, 400)
+        self.assertEqual(self.patch(self.a, "yo", pin="4821", clave="no").status_code, 400)
+        self.assertEqual(self.patch(self.a, "yo", pin="4821", clave=clave).status_code, 200)
 
         def dormir():
             s = self.a.session
@@ -599,24 +629,32 @@ class Api(Base, TestCase):
 
     def test_basura_nunca_da_500(self):
         """Cada campo de cada endereço com valores absurdos: sempre responde 4xx ou aceita."""
-        d = self.entra(5)
+        Empresa.objects.update(usa_pedidos=True, usa_lotes=True)
+        self.admin.refresh_from_db()
+        d, compra = self.entra(5), self.entra(5, pendiente=True)
         prov = Contacto.objects.create(empresa=self.e, nombre="Sur", es_proveedor=True)
         linea = {"producto": self.p.pk, "cantidad": 1, "costo": 1, "precio": 1, "lote": "", "vencimiento": "2027-01-01"}
         doc = {"tipo": "SALIDA", "motivo": "VENTA", "bodega": self.central.pk, "contacto": None, "externo": "1",
                "nota": "", "fecha": None, "sin_senal": True, "confirmar": True, "lineas": [linea]}
-        prod = {"nombre": "x", "sku": "x", "categoria": "x", "unidad": "UN", "precio": 1, "proveedor": None,
+        prod = {"nombre": "x", "sku": "x", "categoria": "x", "unidad": "UN", "precio": 1, "proveedor": None, "controla_lote": True,
                 "codigos": [{"codigo": "1", "factor": 1}], "ubicacion": "", "minimo": 1, "maximo": 2, "bodega": self.central.pk}
         cont = {"nombre": "x", "rut": "", "es_proveedor": True, "email": "", "activo": True}
         usu = {"nombre": "x", "email": "n@x.cl", "rol": "BODEGA", "clave": "martillo-97"}
         casos = [
             ("post", "documentos", doc), ("post", f"documentos/{d.pk}/devolver", {"lineas": [linea]}),
+            ("post", "documentos", {**doc, "tipo": "TRASLADO", "motivo": "TRASLADO", "destino": self.local.pk}),
+            ("post", "documentos", {**doc, "contacto": prov.pk, "pendiente": True, "entrega": "2027-01-01"}),
+            ("post", f"documentos/{compra.pk}/entregar", {
+                "externo": "1", "resto": "no", "confirmar": True, "vencido": True, "sin_senal": True, "fecha": None,
+                "lineas": [{"producto": self.p.pk, "hecha": 2, "danada": 1, "lote": "", "vencimiento": "2027-01-01"}]}),
             ("patch", f"documentos/{d.pk}", {"revisar": False}),
             ("post", "productos", prod), ("patch", f"productos/{self.p.pk}", {**prod, "activo": True}),
             ("post", "contactos", cont), ("patch", f"contactos/{prov.pk}", cont),
             ("post", "bodegas", {"nombre": "x", "direccion": "", "comuna": ""}),
             ("patch", f"bodegas/{self.local.pk}", {"nombre": "Local", "activa": True}),
             ("post", "usuarios", usu), ("patch", f"usuarios/{self.luis.pk}", {**usu, "activo": True}),
-            ("patch", "empresa", {"nombre": "x", "rut": "", "vende_sin_stock": True, "minutos_bloqueo": 5}),
+            ("patch", "empresa", {"nombre": "x", "rut": "", "vende_sin_stock": True, "minutos_bloqueo": 5,
+                                  "usa_pedidos": True, "usa_lotes": False, "dias_aviso": 30}),
             ("patch", "yo", {"pin": "1234", "clave": "x", "clave_nueva": "martillo-97"}),
             ("post", "entrar", {"email": "a@b.cl", "clave": "x"}), ("post", "cuenta", {**usu, "empresa": "x"}),
         ]
@@ -624,7 +662,8 @@ class Api(Base, TestCase):
         for metodo, url, bueno in casos:
             variantes = [{**bueno, k: x} for k in bueno for x in basura]
             if "lineas" in bueno:
-                variantes += [{**bueno, "lineas": [{**linea, k: x}]} for k in linea for x in basura]
+                una = bueno["lineas"][0]
+                variantes += [{**bueno, "lineas": [{**una, k: x}]} for k in una for x in basura]
             if "codigos" in bueno:
                 variantes += [{**bueno, "codigos": [{"codigo": "1", "factor": 1, k: x}]} for k in ("codigo", "factor") for x in basura]
             for datos in variantes:

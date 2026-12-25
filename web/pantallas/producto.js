@@ -1,9 +1,9 @@
 // Ficha, formulário e histórico de um produto.
 import {
-  api, avisar, cabeza, campo, conSigno, cuando, dia, elegir, esAdmin, estado, Falla, h, hora, icono,
+  api, avisar, cabeza, campo, conSigno, cuando, dia, elegir, esAdmin, estado, etiquetaLotes, Falla, h, hora, icono,
   intentar, letrero, listaLarga, MEDIDA, MOTIVO, mueve, num, numero, pesos, pregunta, red, tituloDoc, vacio, varios,
 } from '../piezas.js';
-import { ciclo, conRespaldo, fichaDeAqui, local } from '../local.js';
+import { ciclo, conRespaldo, fichaDeAqui, hoy, local } from '../local.js';
 import { escanear, hayCamara } from '../camara.js';
 import { ir } from '../app.js';
 import { elegirContacto } from './mas.js';
@@ -39,17 +39,20 @@ export async function producto({ arg }) {
       p.dias !== null && dato('Al ritmo actual', p.dias < 1 ? 'dura menos de 1 día' : `dura ${varios(p.dias, 'día', 'días')}`, p.dias < 3),
       esAdmin() && p.valor > 0 && dato('Vale en total', pesos(p.valor)),
       p.proveedor && mueve() && dato('Proveedor', p.proveedor.nombre)),
-    (otras.length > 0 || aqui.reservado > 0 || aqui.por_llegar > 0 || aqui.vencido > 0) && h('section', null,
+    (otras.length > 0 || p.lotes.length > 0 || aqui.reservado > 0 || aqui.por_llegar > 0 || aqui.vencido > 0) && h('section', null,
       h('h2', null, 'Dónde está'),
       h('div.lista', null, [aqui, ...otras].map((s) => h('div.fila', null,
         h('span.crece', null, h('b', null, s.nombre), ' ', letrero(s.ubicacion),
           h('small', null, [
-            s.reservado > 0 && `${num(s.reservado)} reservadas`, s.por_llegar > 0 && `${num(s.por_llegar)} por llegar`,
+            s === aqui && s.fisico !== s.disponible && `${num(s.disponible)} disponibles`, s.reservado > 0 && `${num(s.reservado)} reservadas`, s.por_llegar > 0 && `${num(s.por_llegar)} por llegar`,
             s.vencido > 0 && `${num(s.vencido)} vencidas`, s.tipo === 'DANADOS' && 'no se vende',
-          ].filter(Boolean).join(' · '))),
+          ].filter(Boolean).join(' · ')),
+          etiquetaLotes(p.lotes.filter((l) => l.bodega === s.bodega).map((l) => [l.lote, l.vencimiento, l.cantidad]), hoy(), estado.empresa.dias_aviso)),
         h('span.cifra', { class: s.fisico < 0 ? 'rojo' : '' }, num(s.fisico)))))),
     h('section', null, h('div.lista', null,
       h('a.fila', { href: `#/productos/${p.id}/historial` }, h('span.crece', null, 'Historial de movimientos'), icono('sigue')),
+      mueve() && p.activo && estado.danados && h('a.fila', { href: `#/traslado?agregar=${p.id}${estado.bodegas.length > 1 ? '' : `&a=${estado.danados.id}`}` },
+        h('span.crece', null, estado.bodegas.length > 1 ? 'Mover a otra bodega' : `Mover a ${estado.danados.nombre}: ya no se puede vender`), icono('sigue')),
       estado.empresa.puede_ajustar && h('a.fila', { href: `#/productos/${p.id}/ajustar` },
         h('span.crece', null, 'Ajustar: la cantidad no calza con la real'), icono('sigue')),
       h('div.fila.arriba', null, h('span.crece', null, 'Códigos de barra'),
@@ -114,6 +117,7 @@ export async function editarProducto({ arg, q }) {
   const proveedor = await elegirContacto('proveedor', p?.proveedor?.id);
   const ubicacion = h('input', { value: aqui.ubicacion || '', maxLength: 40, autocomplete: 'off', placeholder: 'A-03' });
   const minimo = numero(aqui.minimo || null), maximo = numero(aqui.maximo || null);
+  const vence = (estado.empresa.usa_lotes || p?.controla_lote) && h('input', { type: 'checkbox', checked: p?.controla_lote || false });
 
   const codigos = h('div.codigos-form');
   function filaCodigo(codigo = '', factor = 1) {
@@ -140,6 +144,7 @@ export async function editarProducto({ arg, q }) {
       campo('Categoría', categoria), h('datalist', { id: 'categorias' }, categorias.filas.map((c) => h('option', { value: c }))),
       campo('Se mide en', unidad),
       campo('Proveedor habitual', proveedor)),
+    vence && h('label.opcion', null, vence, h('span', null, 'Tiene vencimiento', h('small', null, 'Al entrar pide el lote o la fecha, y sale primero lo que vence antes.'))),
     h('fieldset', null, h('legend', null, `En la bodega ${estado.bodega.nombre}`),
       h('div.rejilla.tres', null, campo('Ubicación', ubicacion), campo('Mínimo', minimo, 'Avisa al llegar aquí.'), campo('Máximo', maximo, 'Hasta dónde reponer.'))));
 
@@ -160,6 +165,7 @@ export async function editarProducto({ arg, q }) {
           ubicacion: ubicacion.value, minimo: minimo.leer(), maximo: maximo.leer(), bodega: estado.bodega.id,
         };
         if (esAdmin()) datos.precio = precio.leer();
+        if (vence) datos.controla_lote = vence.checked;
         const r = await api(p ? 'PATCH' : 'POST', 'productos' + (p ? '/' + p.id : ''), datos);
         await ciclo();
         avisar(p ? 'Cambios guardados.' : `${r.nombre} creado.`);

@@ -1,4 +1,4 @@
-"""As 12 tabelas. O saldo só é escrito em motor.py."""
+"""As 13 tabelas. O saldo só é escrito em motor.py."""
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models import F, Q
@@ -322,3 +322,14 @@ class Registro(models.Model):
     class Meta:
         db_table = "registro"
         indexes = [models.Index(fields=["objeto", "objeto_id", "accion"], name="registro_objeto")]
+
+
+class Intento(models.Model):
+    """Senha errada. Guarda só o resumo do correio e do endereço, e se apaga sozinho."""
+
+    llave = models.CharField(max_length=64)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "intento"
+        indexes = [models.Index(fields=["llave", "fecha"], name="intento_llave")]

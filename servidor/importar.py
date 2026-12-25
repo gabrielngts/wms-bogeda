@@ -251,7 +251,10 @@ def _productos(empresa, usuario, bodega, filas, datos, grabar):
     problemas, buenas, vistos = [], [], {}
     for n, f in filas:
         try:
-            buenas.append((n, *_fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos)))
+            p, c = _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos)
+            if p and p.controla_lote and c.get("stock") and p.pk not in con_historia:
+                raise Aviso(f"{p.nombre} tiene vencimiento: registra su stock con una entrada")
+            buenas.append((n, p, c))
         except Aviso as a:
             problemas.append({"fila": n, "texto": a.texto})
     nuevos = sum(p is None for _, p, _ in buenas)

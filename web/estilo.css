@@ -305,12 +305,38 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
 .rotulo { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
 .rotulo h1 { font-size: 2rem; }
 
+/* ---------- etapa 3: pedido, recepção, traslado e lotes ---------- */
+.estado { font-size: .8rem; font-weight: 650; }
+.estado.pendiente { color: var(--suave); }
+.avance { margin-top: 4px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.avance b { color: var(--tinta); font-size: 1.1rem; }
+.avance.completo, .avance.completo b { color: var(--verde); }
+.avance.falta, .avance.falta b { color: var(--rojo); }
+.lotes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; color: var(--suave); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.lote b { color: var(--tinta); }
+.lote.vence { color: var(--tinta); font-weight: 600; }
+.lote.vencido, .lote.vencido b { color: var(--rojo); font-weight: 600; }
+.ruta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lote-linea { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px 10px; align-items: end; }
+.lote-linea > div:only-child { grid-column: 1 / -1; display: grid; gap: 6px; }
+.numeros { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.numeros input { text-align: center; font-weight: 700; font-size: 1.1rem; }
+.preparar .linea { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "que cuenta"; align-items: center; padding: 12px 14px; gap: 12px; }
+.recibir .linea { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "que quitar"; padding: 12px 14px; }
+.barra-lista { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.reparto .par { padding: 2px 0; }
+.mover > .acciones { display: flex; justify-content: space-between; gap: 10px; }
+.pie .botones { flex-wrap: wrap; }
+
 /* Telas de trabalho no celular usam a altura toda: sem o menu de baixo. */
 @media (max-width: 899px) {
-  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=conteo]) nav { display: none; }
-  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=conteo]) main { padding-bottom: 14px; }
+  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=traslado], [data-seccion=conteo], :has(.pedido, .recibo)) nav { display: none; }
+  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=traslado], [data-seccion=conteo], :has(.pedido, .recibo)) main { padding-bottom: 14px; }
   .datos-doc { grid-template-columns: 1fr 1fr; }
   .datos-doc .larga { grid-column: 1 / -1; }
+  .datos-doc:has(.ruta) { grid-template-columns: 1fr; }
+  .pie .deja { flex: 1 1 100%; order: 3; }
+  .cuatro .cuenta-todo { grid-column: auto; min-height: 76px; }
 }
 
 /* ---------- PC ---------- */
@@ -341,7 +367,7 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
   nav .rapidas { display: grid; gap: 2px; border-top: 1px solid var(--raya); margin-top: 12px; padding-top: 12px; }
   nav [data-seccion=entrada] > .icono { color: var(--verde); }
   /* Nessas telas o leitor é o do documento: duas buscas iguais confundem. */
-  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=conteo]) .busca { visibility: hidden; }
+  body:is([data-seccion=entrada], [data-seccion=salida], [data-seccion=traslado], [data-seccion=conteo], :has(.pedido, .recibo)) .busca { visibility: hidden; }
   main { width: 100%; max-width: 1080px; margin: 0; padding: 24px 30px 40px; }
   .grande { min-height: 62px; }
   .dos { max-width: 520px; }
@@ -382,11 +408,18 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
   .sin-precio .dinero, .sin-precio .total { display: grid; visibility: hidden; }
   .pie { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 24px; }
   .errores { grid-column: 1 / -1; margin: 0; }
-  .resumen { justify-content: flex-start; gap: 26px; align-items: baseline; }
+  .resumen { justify-content: flex-start; gap: 2px 26px; align-items: baseline; }
   .pie .botones { margin: 0; }
   .pie .botones > * { flex: none; }
   dialog { margin: auto; border-radius: 14px; }
   #avisos { inset: auto 24px 24px auto; }
+  .dos.tres-pc.cuatro { grid-template-columns: repeat(4, 1fr); max-width: 940px; }
+  .lote-linea { grid-template-columns: 200px 170px auto; justify-content: start; }
+  .lote-linea > div:only-child { grid-template-columns: minmax(0, 420px) 1fr; align-items: center; }
+  .numeros { grid-template-columns: 130px 130px; }
+  .recibir .linea { grid-template-columns: minmax(180px, 1fr) auto auto; grid-template-areas: "que numeros quitar"; }
+  .recibir .numeros { grid-area: numeros; }
+  .pedido, .recibo { max-width: 860px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print { .techo, nav, .botones, #avisos, .cabeza .quieto { display: none !important; } html { background: #fff; color: #000; } }

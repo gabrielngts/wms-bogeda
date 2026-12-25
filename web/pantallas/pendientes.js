@@ -1,8 +1,9 @@
 // O que este aparelho ainda não conseguiu entregar ao servidor. O que ele recusou fica aqui, com o motivo.
-import { avisar, cabeza, cuando, estado, h, icono, intentar, num, pregunta, red, TIPO, vacio, varios } from '../piezas.js';
+import { avisar, cabeza, cuando, estado, h, icono, intentar, num, pregunta, red, TIPO, tituloDoc, vacio, varios } from '../piezas.js';
 import { enBodegaDe, ir } from '../app.js';
 import { ciclo, local, quitarDeCola, reintentar } from '../local.js';
 import { recuperar } from './mover.js';
+import { recuperarPedido } from './pedido.js';
 
 export async function pendientes() {
   const cuerpo = h('div'), zona = h('div', null, cabeza('Por subir', { volver: '#/' }), cuerpo);
@@ -32,25 +33,31 @@ export async function pendientes() {
 
 function item(x) {
   const malo = x.estado === 'rechazado', b = (texto, onclick, clase = '') => h('button', { type: 'button', class: clase, onclick }, texto);
-  const bodega = estado.bodegas.find((y) => y.id === x.datos.bodega)?.nombre;
+  const a = x.abierto, bodega = a?.bodega || [...estado.bodegas, estado.danados].find((y) => y?.id === x.datos.bodega)?.nombre;
   const quitar = async () => {
     if (await pregunta('¿Descartar este movimiento?', 'Se borra de este aparato y nunca llega al servidor.', 'Descartar')) quitarDeCola(x);
   };
   const corregir = async () => {
-    if (!recuperar(x)) { avisar(`Primero termina la ${x.datos.tipo.toLowerCase()} que tienes a medias.`, true); return; }
+    if (a) {
+      recuperarPedido(a.id, x.borrador);
+      await quitarDeCola(x);
+      ir('documentos/' + a.id);
+      return;
+    }
+    if (!recuperar(x.datos.tipo.toLowerCase(), { ...x.borrador, hecho_en: x.datos.fecha })) { avisar(`Primero termina la ${x.datos.tipo.toLowerCase()} que tienes a medias.`, true); return; }
     await quitarDeCola(x);
-    enBodegaDe(x.datos.bodega);
+    if (estado.bodegas.some((y) => y.id === x.datos.bodega)) enBodegaDe(x.datos.bodega);
     ir(x.datos.tipo.toLowerCase());
   };
   return h('div.papel.pendiente', { class: malo ? 'malo' : '' },
-    h('b', null, `${TIPO[x.datos.tipo]} · ${x.texto}`),
+    h('b', null, a ? `${a.tipo === 'ENTRADA' ? 'Recibir' : 'Entregar'} ${tituloDoc(a).toLowerCase()} · ${x.texto}` : `${TIPO[x.datos.tipo]} · ${x.texto}`),
     h('small', null, [cuando(x.datos.fecha), bodega].filter(Boolean).join(' · ')),
     malo && h('p.error', null, icono('ojo'), h('span', null, x.error)),
-    h('details', null, h('summary', null, varios(x.borrador.lineas.length, 'producto', 'productos')),
-      x.borrador.lineas.map((l) => h('div.par', null, h('span', null, l.nombre), h('b', null, num(l.cantidad))))),
+    h('details', null, h('summary', null, varios(x.datos.lineas.length, 'producto', 'productos')),
+      x.borrador.lineas.filter((l) => l.cantidad || l.hecha).map((l) => h('div.par', null, h('span', null, l.nombre), h('b', null, num(l.cantidad || l.hecha))))),
     malo && h('div.botones', null,
       b('Descartar', quitar),
       x.codigo === 'repetida' ? b('Sí, es otra factura', () => reintentar(x, { confirmar: true }), 'principal')
         : x.codigo === 'ya_guardado' ? h('a.boton.principal', { href: '#/documentos/' + x.documento }, 'Ver lo que se guardó')
-          : [b('Reintentar', () => reintentar(x)), b('Corregir', corregir, 'principal')]));
+          : x.codigo !== 'anulado' && [b('Reintentar', () => reintentar(x)), b('Corregir', corregir, 'principal')]));
 }
