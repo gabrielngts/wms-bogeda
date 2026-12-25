@@ -15,8 +15,8 @@ export function esperada(e) {
 
 const galleta = (n) => document.cookie.split('; ').find((c) => c.startsWith(n + '='))?.slice(n.length + 1);
 
-// marco/sesion.js coloca aqui o que fazer quando pede PIN ou quando a sessão acabou.
-export const sesion = { pedirPin: null, terminada: null };
+// marco/sesion.js coloca aqui o que fazer quando pede PIN, quando a sessão acabou e quando a pessoa quer sair.
+export const sesion = { pedirPin: null, terminada: null, salir: null };
 
 // Se o último pedido não teve resposta, não há sinal. marco/moldura.js escuta a mudança.
 export const red = { sinSenal: false, alCambiar: null };

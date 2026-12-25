@@ -1,12 +1,12 @@
 // Tudo que entrou, saiu e foi ajustado, do mais novo ao mais velho.
 import { h } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
-import { dia, hora } from '../../base/formato.js';
+import { dia } from '../../base/formato.js';
 import { cabeza, listaFiltrada, listaLarga, vacio } from '../../base/partes.js';
 import { api } from '../../base/servidor.js';
 import { conRespaldo } from '../../local/ciclo.js';
 import { abiertosDeAqui } from '../../local/cola.js';
-import { filaDoc } from '../comun.js';
+import { tablaDocs } from '../comun.js';
 
 const ESTADOS = ['pendientes', 'revisar']; // os outros filtros são tipos de documento
 const filtros = () => [['', 'Todos'], estado.empresa.usa_pedidos && ['pendientes', 'Pendientes'], ['revisar', 'Por revisar'], ['ENTRADA', 'Entradas'],
@@ -25,13 +25,14 @@ function lista(texto, filtro) {
     return pendientes ? conRespaldo(pedir, () => ({ filas: abiertosDeAqui(), hay_mas: false })) : pedir();
   };
   let ultimo = '';
+  const { nodo, fila } = tablaDocs({ porDia: !pendientes });
   const porDia = (d) => {
-    const g = dia(d.fecha), f = filaDoc(d, hora(d.fecha));
-    return g === ultimo ? f : [h('h3', null, ultimo = g), f];
+    const g = dia(d.fecha);
+    return g === ultimo ? fila(d) : [h('h3.solo-movil', null, ultimo = g), fila(d)];
   };
-  return listaLarga(traer, pendientes ? (d) => filaDoc(d) : porDia, () => nada(texto, filtro));
+  return listaLarga(traer, pendientes ? fila : porDia, () => nada(texto, filtro), nodo, ['documento', 'documentos']);
 }
 
-export const documentos = async ({ q }) => h('div', null, cabeza('Documentos'), await listaFiltrada({
+export const documentos = async ({ q }) => h('div', null, cabeza('Documentos', { dibujo: 'documentos' }), await listaFiltrada({
   ruta: 'documentos', q, filtros: filtros(), marcador: 'Número, contacto o factura', nombre: 'Buscar documentos', mostrar: lista,
 }));

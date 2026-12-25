@@ -111,9 +111,10 @@ def pagina(datos):
     return n * PAGINA
 
 
-def con_mas(filas):
-    """Pede-se uma linha a mais que a página: se ela veio, há outra página."""
-    return {"filas": filas[:PAGINA], "hay_mas": len(filas) > PAGINA}
+def con_mas(filas, total=None):
+    """Pede-se uma linha a mais que a página: se ela veio, há outra página. O total vai só na primeira."""
+    r = {"filas": filas[:PAGINA], "hay_mas": len(filas) > PAGINA}
+    return r if total is None else {**r, "total": total}
 
 
 def sin_csrf(request, reason=""):

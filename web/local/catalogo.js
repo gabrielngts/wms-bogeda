@@ -1,10 +1,8 @@
 // Produtos e saldos deste aparelho, já com o que está na fila por subir.
 import { estado, todasLasBodegas } from '../base/estado.js';
-import { claveEn, redondo } from '../base/formato.js';
+import { claveEn, llano, redondo } from '../base/formato.js';
 import { Falla } from '../base/servidor.js';
 import { hoy, local } from './almacen.js';
-
-const llano = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Junta os produtos que chegaram e refaz os índices de código e SKU. */
 export function indice(productos) {

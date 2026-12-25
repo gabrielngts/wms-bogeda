@@ -46,6 +46,17 @@ class Api(Base, TestCase):
         cambio = Registro.objects.filter(objeto="producto", accion="cambio").order_by("-id").first()
         self.assertEqual((cambio.antes, cambio.despues), ({"proveedor": sur.pk}, {"proveedor": norte.pk}))
 
+    def test_el_total_va_con_la_primera_pagina(self):
+        for i in range(52):
+            self.producto(f"X{i}", f"Extra {i}")
+        self.entra(5)
+        r = self.a.get("/api/productos").json()
+        self.assertEqual((len(r["filas"]), r["hay_mas"], r["total"]), (50, True, 53))
+        self.assertNotIn("total", r["filas"][0])
+        self.assertNotIn("total", self.a.get("/api/productos?pagina=1").json())
+        self.assertEqual(self.a.get("/api/productos?q=nada").json()["total"], 0)
+        self.assertEqual(self.a.get("/api/documentos").json()["total"], 1)
+
     def test_t20_codigo_de_caja(self):
         Codigo.objects.create(empresa=self.e, producto=self.p, codigo="180001", factor=12)
         r = self.a.get("/api/codigo/180001").json()

@@ -70,6 +70,7 @@ Antes do primeiro cliente, use um domínio seu:
 | `bodega backup` | Backup agora |
 | `bodega restaurar respaldos/ARQUIVO` | Volta tudo para aquele backup. O que havia antes fica guardado noutro banco |
 | `bodega senha CORREO` | Troca a senha de um usuário |
+| `bodega soporte CODIGO` | De quem é o código do rodapé do app: empresa, pessoa, hora e versão |
 | `bodega registro` | Últimas mensagens e erros |
 
 Toda madrugada o servidor faz um backup, restaura num banco à parte e confere se o saldo bate com os movimentos. Só então o backup conta como bom. Guarda os 14 últimos em `/opt/bodega/respaldos`. O resultado fica em `/var/log/bodega.log`.

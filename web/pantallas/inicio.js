@@ -11,7 +11,7 @@ import { conRespaldo } from '../local/ciclo.js';
 import { abiertosDeAqui, rechazados } from '../local/cola.js';
 import { conteoDe, porSubir } from '../local/conteos.js';
 import { buscadorDeFichas } from '../marco/moldura.js';
-import { filaDoc, notaGuardado } from './comun.js';
+import { notaGuardado, tablaDocs } from './comun.js';
 
 /** O mesmo resumo que daria o servidor, com o que há neste aparelho. */
 function deAqui() {
@@ -28,7 +28,9 @@ export async function inicio() {
   if (!r.productos) return primerDia();
   const pendientes = tareas(r), varias = estado.bodegas.length > 1;
   const grande = (ruta, texto, clase) => h('a.boton.grande', { href: '#/' + ruta, class: clase }, icono(ruta), texto);
-  return h('div', null,
+  const ultimos = tablaDocs({ corta: true });
+  ultimos.nodo.append(...r.ultimos.map(ultimos.fila));
+  return h('div.inicio', null,
     h('h1.oculto', null, 'Inicio'),
     h('div.lector.solo-movil', null, buscadorDeFichas()),
     notaGuardado('Puedes registrar y contar igual. '),
@@ -39,7 +41,7 @@ export async function inicio() {
       h('div.lista', null, pendientes.length ? pendientes : h('p.al-dia', null, icono('bien'), 'Todo al día.'))),
     r.ultimos.length > 0 && h('section', null,
       h('h2', null, 'Últimos movimientos', h('a', { href: '#/documentos' }, 'Ver todos')),
-      h('div.lista', null, r.ultimos.map((d) => filaDoc(d)))),
+      ultimos.nodo),
     !r.ultimos.length && !red.sinSenal && mueve() && h('p.nota', null, esAdmin()
       ? 'Aún no hay movimientos. Registra lo que ya tienes con una entrada de «Stock inicial».' : 'Aún no hay movimientos.'));
 }

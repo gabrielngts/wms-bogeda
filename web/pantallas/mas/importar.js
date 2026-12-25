@@ -130,7 +130,7 @@ export async function importar() {
   }
 
   esDe('productos');
-  return h('div.importar', null, cabeza('Importar desde Excel', { volver: '#/mas', bajo: `A la bodega ${estado.bodega.nombre}` }),
+  return h('div.importar', null, cabeza('Importar desde Excel', { volver: '#/mas', dibujo: 'importar', bajo: `A la bodega ${estado.bodega.nombre}` }),
     h('div.papel', null,
       h('fieldset', null, h('legend', null, '¿Qué trae el archivo?'),
         trae('productos', 'Productos y stock inicial', 'Crea los que faltan y actualiza los que ya existen.'),

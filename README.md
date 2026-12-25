@@ -1,4 +1,4 @@
-# Bodega · etapa 3
+# Bodega 1.5
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. A tela está em espanhol.
 
@@ -17,6 +17,8 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Compras por llegar: recebimento total ou parcial, com as unidades quebradas indo para a bodega de dañados.
 - Traslado entre bodegas, num documento só.
 - Lote e vencimento por produto. A salida escolhe sozinha o que vence primeiro.
+- Rodapé com versão, instalação e sessão. Quem dá suporte acha o cliente pelo código, sem pedir senha.
+- Claro ou escuro, como o aparelho ou à escolha da pessoa.
 - Importar de Excel ou CSV: produtos com stock inicial, ou as vendas do dia de outro sistema. Até 5.000 linhas por arquivo.
 
 ## O que ainda não existe
@@ -93,6 +95,7 @@ Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está 
 | `python manage.py auditoria` | Confere que o saldo é a soma dos movimentos. Agende para toda noite |
 | `python manage.py demo` | Cria a empresa de exemplo |
 | `python manage.py changepassword CORREO` | Troca a senha de um usuário |
+| `python manage.py soporte CODIGO` | Mostra de quem é o código do rodapé: empresa, pessoa, hora e versão |
 | `python manage.py clearsessions` | Limpa sessões vencidas |
 
 ## Atualizar de uma etapa anterior
@@ -131,11 +134,18 @@ web/
   base/          elementos, formatos, avisos e a conversa com o servidor
   local/         o que fica no aparelho: catálogo, fila, contagens, rascunhos
   lector/        leitor de código, câmera e busca
-  marco/         o que há em volta das telas: menu, sessão, teclado
+  marco/         o que há em volta das telas: menu, rodapé, sessão, teclado
+                 menu.js é a lista das telas: dela saem o menu, Más e a busca
   pantallas/     as telas: stock, conteo, productos, mas
+  estilo.css     cores e medidas ficam no alto, em variáveis
+  tema.js        claro ou escuro, antes de pintar
   sw.js          abre o app sem sinal
   lib/           leitor de código de terceiros (zxing-wasm, licença junto)
 ```
+
+Lista nova: `base/tabla.js` recebe as colunas e faz a tabela do PC e a ficha do celular.
+
+Versão nova: mude `VERSION` em `servidor/nucleo/version.py`. O hash e a data saem do git na hora de ligar.
 
 Dentro de cada área do servidor: `api.py` tem os endereços, `consultas.py` só lê, e os outros arquivos têm as regras.
 Nas telas maiores a regra fica separada da tela: `movimiento.js` e `preparacion.js` não criam elementos.

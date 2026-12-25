@@ -21,7 +21,7 @@ services:
     logging: *log
 
   app:
-    build: .
+    build: { context: ., args: { HASH: "${HASH:-}", FECHA: "${FECHA:-}" } }
     restart: unless-stopped
     depends_on: { db: { condition: service_healthy } }
     environment:

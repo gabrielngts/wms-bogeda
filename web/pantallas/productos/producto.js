@@ -95,7 +95,7 @@ const movimiento = (m) => h(mueve() ? 'a.fila' : 'div.fila', mueve() && { href: 
   h('span.crece', null,
     h('b', null, m.contacto || MOTIVO[m.motivo]),
     h('small', null, juntar(hora(m.fecha), m.quien, m.bodega, m.lote && `lote ${m.lote}`, tituloDoc(m))),
-    m.estado === 'ANULADO' && h('span.marca-gris', null, 'anulado')),
+    m.estado === 'ANULADO' && h('span.estado', null, 'anulado')),
   h('span.derecha', null,
     h('b.cifra', { class: m.cantidad > 0 ? 'verde' : '' }, conSigno(m.cantidad)),
     h('small', null, 'quedan ', num(m.saldo_despues))));

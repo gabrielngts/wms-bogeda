@@ -1,13 +1,14 @@
 // Pedaços de tela que se repetem.
 import { intentar } from './avisos.js';
 import { h, icono } from './elementos.js';
-import { claveEn, corta, num } from './formato.js';
+import { claveEn, corta, num, varios } from './formato.js';
 
-export function cabeza(titulo, { volver, acciones, bajo } = {}) {
-  return h('header.cabeza', null,
+/** `dibujo`: o ícone de uma tela do menu. No PC ela tem os botões à esquerda e o nome à direita, sem «voltar». */
+export function cabeza(titulo, { volver, acciones, bajo, dibujo } = {}) {
+  return h('header.cabeza', { class: dibujo ? 'tope' : '' },
     volver && h('a.quieto', { href: volver, 'aria-label': 'Volver' }, icono('volver')),
     h('div', null, h('h1', null, titulo), bajo && h('p', null, bajo)),
-    acciones && h('div.acciones', null, acciones));
+    acciones && h('div.acciones', null, acciones), dibujo && icono(dibujo));
 }
 
 export const vacio = (titulo, texto, ...acciones) =>
@@ -46,28 +47,33 @@ export function letrero(ubicacion) {
     resto.length > 0 && [h('span.oculto', null, '-'), resto.join('-')]);
 }
 
-/** Lista com «Ver más». `traer(pagina)` devolve {filas, hay_mas}. */
-export async function listaLarga(traer, fila, alVacio, envoltura = h('div.lista')) {
-  const caja = h('div');
-  let pagina = 0;
+/** Lista com «Ver más». `traer(pagina)` devolve {filas, hay_mas, total}. `cosas`: como se chama o que se conta, ['producto', 'productos']. */
+export async function listaLarga(traer, fila, alVacio, envoltura = h('div.lista'), cosas = null) {
+  const caja = h('div'), cuenta = h('span');
+  let pagina = 0, puestas = 0, total = 0;
   const mas = h('button.ancho', { onclick: () => intentar(mas, poner) }, 'Ver más');
   async function poner() {
     const r = await traer(pagina++);
     envoltura.append(...r.filas.flatMap(fila));
     mas.hidden = !r.hay_mas;
+    puestas += r.filas.length;
+    total = r.total ?? total;
+    if (cosas) cuenta.textContent = puestas < total ? `${num(puestas)} de ${varios(total, ...cosas)}` : varios(puestas, ...cosas);
     if (pagina === 1 && !r.filas.length) caja.replaceChildren(alVacio());
   }
-  caja.append(envoltura, mas);
+  caja.append(envoltura, h('div.pie-lista', null, cuenta, mas));
   await poner();
   return caja;
 }
 
 /**
  * Busca e filtros em cima de uma lista. Os dois ficam no endereço: voltar de uma ficha traz a mesma lista.
+ * O último filtro que a pessoa tocou fica lembrado por tela, até fechar a aba.
  * `mostrar(texto, filtro)` devolve o que vai embaixo. `alEnter(texto)` diz se já resolveu sozinho.
  */
 export async function listaFiltrada({ ruta, q, filtros, marcador, nombre, mostrar, alEnter, ...props }) {
-  let filtro = q.get('filtro') || '', turno = 0, espera;
+  const recuerdo = 'filtro:' + ruta, limpio = !q.has('q') && !q.has('filtro') && sessionStorage.getItem(recuerdo);
+  let filtro = q.get('filtro') || filtros.find(([v]) => v === limpio)?.[0] || '', turno = 0, espera;
   const zona = h('div');
   const input = h('input', {
     type: 'search', value: q.get('q') || '', placeholder: marcador, 'aria-label': nombre, autocomplete: 'off',
@@ -83,6 +89,7 @@ export async function listaFiltrada({ ruta, q, filtros, marcador, nombre, mostra
   const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, filtros.map(([v, t]) =>
     h('button', { 'aria-pressed': String(v === filtro), onclick: (ev) => {
       filtro = v;
+      sessionStorage.setItem(recuerdo, v);
       [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
       cargar();
     } }, t)));

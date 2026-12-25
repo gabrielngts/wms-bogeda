@@ -35,7 +35,7 @@ export async function empresa() {
       recargar();
     } }, 'Cambiar')),
     h('div.papel', null, filas));
-  return h('div', null, cabeza('Empresa y opciones', { volver: '#/mas' }),
+  return h('div', null, cabeza('Empresa y opciones', { volver: '#/mas', dibujo: 'empresa' }),
     parte('Datos', 'Datos de la empresa', DATOS, DATOS.map((c) => par(c.nombre, e[c.k] || 'sin completar'))),
     parte('Opciones', 'Opciones', OPCIONES, OPCIONES.filter((c) => !c.si || e[c.si]).map((c) => par(c.corto || c.nombre, valor(c)))));
 }

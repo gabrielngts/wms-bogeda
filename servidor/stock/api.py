@@ -29,7 +29,7 @@ def ver_documentos(request, datos):
             busca |= Q(numero=int(q))
         docs = docs.filter(busca)
     salto = pagina(datos)
-    return con_mas([fila(d) for d in para_lista(docs)[salto:salto + PAGINA + 1]])
+    return con_mas([fila(d) for d in para_lista(docs)[salto:salto + PAGINA + 1]], None if salto else docs.count())
 
 
 @mueve

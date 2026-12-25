@@ -45,7 +45,7 @@ def _cargar():
     _poner(r, "sw.js", b"__VERSION__", version)
     _poner(r, "sw.js", b"['__ARCHIVOS__']", json.dumps(guarda))
     # O navegador baixa todos os módulos juntos, em vez de descobrir um dentro do outro.
-    modulos = [n for n in guarda if n.endswith(".js")]
+    modulos = [n for n in guarda if n.endswith(".js") and n != "/tema.js"]
     _poner(r, "index.html", b"<!-- modulos -->", "".join(f'<link rel="modulepreload" href="{n}">' for n in modulos))
     _archivos = {n: Archivo(*x) for n, x in r.items()}
 

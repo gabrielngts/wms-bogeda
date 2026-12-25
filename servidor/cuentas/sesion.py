@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import ipaddress
+import secrets
 import time
 from datetime import timedelta
 
@@ -20,6 +21,7 @@ from ..nucleo import validar as v
 from ..nucleo.base import anotar, ver
 from ..nucleo.http import comprobar, ruta, solo, todos
 from ..nucleo.validar import Aviso
+from ..nucleo.version import instalacion, programa
 
 FALLOS, ESPERA = 5, timedelta(minutes=15)
 
@@ -40,7 +42,20 @@ def quien(u):
 
 def _yo(request):
     get_token(request)
-    return quien(request.user) if request.user.is_authenticated else {"usuario": None, "alta": _alta()}
+    u = request.user
+    if not u.is_authenticated:
+        return {"usuario": None, "alta": _alta(), "sistema": programa()}
+    if "codigo" not in request.session:  # entrou antes de existir o código
+        _marcar(request, u, "sesion")
+    return {**quien(u), "sistema": {**programa(), "instalacion": instalacion(u.empresa_id),
+                                    "sesion": request.session["codigo"]}}
+
+
+def _marcar(request, usuario, accion):
+    """O código que a pessoa lê no rodapé e dita ao suporte. É outro, nunca o da cookie."""
+    request.session["codigo"] = secrets.token_hex(3).upper()
+    p = programa()
+    anotar(usuario, accion, usuario, despues={"sesion": request.session["codigo"], "version": f"{p['version']} {p['hash']}"})
 
 
 @solo(abierta=True)
@@ -84,7 +99,7 @@ def _abrir(request, usuario):
     login(request, usuario, backend="django.contrib.auth.backends.ModelBackend")
     request.session["visto"] = time.time()
     request.session["pin_malos"] = 0
-    anotar(usuario, "ingreso", usuario)
+    _marcar(request, usuario, "ingreso")
 
 
 @solo(abierta=True)

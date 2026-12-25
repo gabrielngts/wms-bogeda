@@ -31,7 +31,7 @@ async function empezar() {
     onchange: () => { alcance = v; for (const [k, s] of Object.entries(cual)) s.hidden = k !== v; },
   }, titulo, ayuda);
   const btn = h('button.principal.ancho', { type: 'submit' }, 'Empezar a contar');
-  return h('div', null, cabeza('Contar', { bajo: estado.bodega.nombre }),
+  return h('div', null, cabeza('Contar', { bajo: estado.bodega.nombre, dibujo: 'conteo' }),
     formar(btn, () => abrir({ alcance, valor: cual[alcance]?.value || '' }), [
       h('fieldset', null, h('legend', null, '¿Qué vas a contar?'),
         que('TODO', 'Toda la bodega', 'Pueden contar varias personas a la vez.'),

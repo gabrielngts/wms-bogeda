@@ -1,34 +1,35 @@
 // Minha conta e o menu do que se usa pouco.
 import { avisar } from '../../base/avisos.js';
 import { h } from '../../base/elementos.js';
-import { esAdmin, estado, mueve } from '../../base/estado.js';
+import { estado } from '../../base/estado.js';
+import { ROL } from '../../base/formato.js';
 import { formulario } from '../../base/formularios.js';
-import { cabeza } from '../../base/partes.js';
-import { api } from '../../base/servidor.js';
+import { cabeza, par } from '../../base/partes.js';
+import { api, sesion } from '../../base/servidor.js';
 import { guardarPin } from '../../local/pin.js';
-import { empezar, salir } from '../../marco/sesion.js';
+import { ajustesDelAparato } from '../../marco/ajustes.js';
+import { grupos } from '../../marco/menu.js';
+import { copiarDatos, datosDeSoporte } from '../../marco/pie.js';
+import { empezar } from '../../marco/sesion.js';
 import { filaQueSigue } from '../comun.js';
-import { ROL } from './mantenedores.js';
 
 export async function mas({ q }) {
-  const { usuario, empresa } = estado;
-  const enlace = (ruta, titulo, texto) => filaQueSigue({ href: '#/mas/' + ruta }, titulo, texto);
-  if (q.get('abrir') === 'pin') {
+  const { usuario, empresa } = estado, abrir = { pin, clave }[q.get('abrir')];
+  if (abrir) {
     history.replaceState(history.state, '', '#/mas');
-    setTimeout(pin);
+    setTimeout(abrir);
   }
-  return h('div', null, cabeza('Más'),
-    mueve() && h('section', null, h('h2', null, empresa.nombre), h('div.lista', null,
-      enlace('contactos', 'Proveedores y clientes', 'A quién le compras y a quién le vendes'),
-      esAdmin() && [
-        enlace('importar', 'Importar desde Excel', 'Productos con su stock, o las ventas del día'),
-        enlace('bodegas', 'Bodegas', 'Los lugares donde guardas productos'),
-        enlace('usuarios', 'Usuarios', 'Quién entra y qué puede hacer'),
-        enlace('empresa', 'Empresa y opciones', 'Datos, pedidos, vencimientos, ajustes y bloqueo')])),
+  const administra = grupos().find((g) => g.enlaces.some(([ruta]) => ruta.startsWith('mas/')));
+  return h('div', null, cabeza('Más', { dibujo: 'mas' }),
+    administra && h('section', null, h('h2', null, empresa.nombre), h('div.lista', null,
+      administra.enlaces.map(([ruta,, titulo, texto]) => filaQueSigue({ href: '#/' + ruta }, titulo, texto)))),
     h('section', null, h('h2', null, `${usuario.nombre} · ${ROL[usuario.rol]}`), h('div.lista', null,
       filaQueSigue({ onclick: pin }, usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN', '4 números para volver a entrar rápido'),
       filaQueSigue({ onclick: clave }, 'Cambiar clave', usuario.email),
-      h('button.fila', { onclick: (ev) => salir(ev.currentTarget) }, h('span.crece', null, h('b', null, 'Salir'))))));
+      h('button.fila', { onclick: (ev) => sesion.salir(ev.currentTarget) }, h('span.crece', null, h('b', null, 'Salir'))))),
+    h('section', null, h('h2', null, 'Este aparato'), h('div.papel.rejilla', null, ajustesDelAparato())),
+    h('section', null, h('h2', null, 'Datos para el soporte', h('button.quieto', { onclick: copiarDatos }, 'Copiar')),
+      h('div.papel', null, datosDeSoporte().map(([n, v]) => par(n, v)))));
 }
 
 const deClave = (k, nombre, props) => ({ k, nombre, tipo: 'password', maximo: 200, ...props });

@@ -14,8 +14,10 @@ from . import consultas, contactos, productos
 def ver_productos(request, datos):
     b = bodega_actual(request.user, datos)
     q = v.texto(datos.get("q"), "la búsqueda", 80)
-    filas = consultas.productos(b.empresa_id, b.pk, q, datos.get("filtro", ""), PAGINA + 1, pagina(datos))
-    return con_mas([sin_costo(request.user, f) for f in filas])
+    salto = pagina(datos)
+    filas = consultas.productos(b.empresa_id, b.pk, q, datos.get("filtro", ""), PAGINA + 1, salto)
+    totales = [f.pop("total") for f in filas]
+    return con_mas([sin_costo(request.user, f) for f in filas], None if salto else max(totales, default=0))
 
 
 @todos

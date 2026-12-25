@@ -9,6 +9,8 @@ poner() { sed -i "s|^$1=.*|$1=$2|" .env; }
 sql() { dc exec -T -e PGOPTIONS='-c client_min_messages=warning' db psql -qAtX -v ON_ERROR_STOP=1 -U bodega "$@"; }
 
 ligar() {
+  # O rodapé do app mostra que código está no ar.
+  HASH=$(git log -1 --format=%h 2>/dev/null || true); FECHA=$(git log -1 --format=%cs 2>/dev/null || true); export HASH FECHA
   dc up -d --build --remove-orphans --wait --wait-timeout 300 || { dc ps; dc logs --tail 40 app; echo "NÃO LIGOU. O motivo está acima."; exit 1; }
   docker image prune -f >/dev/null
 }
@@ -69,6 +71,7 @@ case "${1:-ajuda}" in
     getent ahostsv4 "$d" >/dev/null || { echo "$d ainda não aponta para nenhum servidor. Crie o registro A no DNS e espere."; exit 1; }
     poner DOMINIO "$d"; ligar; echo "No ar: https://$d" ;;
   senha) dc exec app python manage.py changepassword "${2:?Falta o correo}" ;;
+  soporte) dc exec -T app python manage.py soporte "${2:?Falta o código que aparece no rodapé do app}" ;;
   chave)
     # Para o repositório privado: o servidor lê o código com uma chave só dele.
     [ -f /root/.ssh/bodega ] || { mkdir -p /root/.ssh; chmod 700 /root/.ssh; ssh-keygen -qt ed25519 -N '' -C servidor-bodega -f /root/.ssh/bodega; }
@@ -90,6 +93,7 @@ bodega convite              endereço para criar conta
 bodega convite-novo         troca o código de convite
 bodega dominio NOME         usa um domínio seu
 bodega senha CORREO         troca a senha de um usuário
+bodega soporte CODIGO       de quem é o código do rodapé: empresa, pessoa, hora e versão
 bodega chave                deixa o servidor ler o repositório privado
 bodega registro             últimas mensagens de erro
 FIM

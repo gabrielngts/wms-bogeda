@@ -16,9 +16,10 @@ import { escanear, hayCamara, sonar } from './camara.js';
  * Se devolver um texto, a câmera mostra: «Aceite 1 L: 3».
  * `crear(codigo)` é o que fazer quando a pessoa quer criar o produto do código lido.
  * `seguido`: a câmera lê um atrás do outro. `ciego`: não mostra saldo, para a contagem.
+ * `otros(texto)`: o que mais se acha com esse nome: [{ dibujo, nombre, abrir }].
  * `sinRegistro(codigo)`: código que não existe e não dá para criar agora, por falta de sinal.
  */
-export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, sinRegistro }) {
+export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, otros = () => [], sinRegistro }) {
   const cola = [];
   let trabajando = false, espera, turno = 0, filas = [], marcada = -1;
   const lista = h('ul.sugerencias', { hidden: true, role: 'listbox', 'aria-label': 'Productos encontrados' });
@@ -44,6 +45,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
         ev.preventDefault();
         clearTimeout(espera);
         if (marcada >= 0) return elegido(filas[marcada]);
+        if (filas[0]?.abrir && filas.every((x) => x.abrir)) return elegido(filas[0]);
         const q = input.value.trim();
         input.value = '';
         cerrar();
@@ -76,14 +78,14 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
   function elegido(p) {
     input.value = '';
     cerrar();
-    alElegir(p, 1, '');
+    if (p.abrir) p.abrir(); else alElegir(p, 1, '');
   }
   async function sugerir(q) {
     const mio = ++turno;
     try {
       const r = await pedir(q);
       if (mio !== turno) return;
-      mostrar(r.slice(0, 8));
+      mostrar([...otros(q), ...r.slice(0, 8)]);
     } catch (e) {
       esperada(e); // sem resposta não há sugestões, e o Enter avisa
     }
@@ -93,9 +95,9 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     marcada = -1;
     lista.hidden = false;
     lista.replaceChildren(...(r.length ? r.map((p) => h('li', {
-      role: 'option', onpointerdown: (ev) => ev.preventDefault(), onclick: () => elegido(p),
-    }, h('span', null, h('b', null, p.nombre), h('small', null, p.sku, ' ', letrero(p.ubicacion))),
-    !ciego && h('span.cifra', { class: p.disponible <= 0 ? 'rojo' : '' }, num(p.disponible))))
+      role: 'option', class: p.abrir ? 'ir' : '', onpointerdown: (ev) => ev.preventDefault(), onclick: () => elegido(p),
+    }, p.abrir ? [icono(p.dibujo), h('b', null, p.nombre)] : [h('span', null, h('b', null, p.nombre), h('small', null, p.sku, ' ', letrero(p.ubicacion))),
+    !ciego && h('span.cifra', { class: p.disponible <= 0 ? 'rojo' : '' }, num(p.disponible))]))
       : [h('li.nada', null, 'Ningún producto con ese nombre.')]));
   }
 

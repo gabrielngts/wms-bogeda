@@ -1,17 +1,20 @@
-// O que fica em volta de toda tela: busca, sinal, bodega e menu.
+// O que fica em volta de toda tela: busca, sinal, bodega, menu e rodapé.
 import { h, icono } from '../base/elementos.js';
 import { estado, mueve } from '../base/estado.js';
-import { juntar, num, varios } from '../base/formato.js';
+import { juntar, llano, num, ROL, varios } from '../base/formato.js';
 import { elegir } from '../base/formularios.js';
-import { red } from '../base/servidor.js';
+import { red, sesion } from '../base/servidor.js';
 import { buscador } from '../lector/buscador.js';
 import { escanear, hayCamara } from '../lector/camara.js';
 import { local } from '../local/almacen.js';
 import { ciclo } from '../local/ciclo.js';
 import { rechazados } from '../local/cola.js';
 import { porSubir } from '../local/conteos.js';
+import { ajustesDelAparato } from './ajustes.js';
 import { latir } from './latido.js';
+import { grupos } from './menu.js';
 import { ir, irACrear, pintarEn, repintar } from './navegacion.js';
+import { copiarDatos, pie } from './pie.js';
 
 // ------------------------------------------------------------ sinal e fila
 
@@ -50,33 +53,76 @@ export function enBodegaDe(id) {
 
 // ------------------------------------------------------------ montagem
 
-/** O buscador que abre a ficha do que se achou. */
-export const buscadorDeFichas = () => buscador({ alElegir: (p) => ir('productos/' + p.id), crear: irACrear });
+/** O buscador que abre a ficha do que se achou. `telas`: também acha as telas do menu. */
+export const buscadorDeFichas = (telas = false) => buscador({
+  alElegir: (p) => ir('productos/' + p.id), crear: irACrear, texto: telas ? 'Busca un producto, un código o una pantalla' : undefined,
+  otros: telas ? (q) => grupos().flatMap((g) => g.enlaces).filter(([,, nombre]) => llano(nombre).split(' ').some((x) => x.startsWith(llano(q))))
+    .map(([ruta, dibujo, nombre]) => ({ dibujo, nombre, abrir: () => ir(ruta) })) : undefined,
+});
 
-const enlace = (ruta, seccion, texto, tecla) =>
-  h('a', { href: '#/' + ruta, data: { seccion } }, icono(seccion), h('span', null, texto), tecla && h('kbd', null, tecla));
+const enlace = ([ruta, seccion, nombre,, tecla], corto = '') =>
+  h('a', { href: '#/' + ruta, data: { seccion }, title: nombre }, icono(seccion), h('span', null, corto || nombre), tecla && h('kbd', null, tecla));
+
+/** Os grupos do menu abrem e fecham, e o aparelho lembra. */
+function grupo({ nombre, enlaces }) {
+  if (!nombre) return enlaces.map((x) => enlace(x));
+  const llaveGrupo = 'menu:' + nombre, caja = h('div'), boton = h('button', { onclick: () => {
+    localStorage.setItem(llaveGrupo, caja.classList.contains('cerrado') ? '' : 'cerrado');
+    pintar();
+  } }, nombre, icono('sigue'));
+  function pintar() {
+    const cerrado = localStorage.getItem(llaveGrupo) === 'cerrado';
+    caja.classList.toggle('cerrado', cerrado);
+    boton.setAttribute('aria-expanded', String(!cerrado));
+  }
+  caja.append(boton, ...enlaces.map((x) => enlace(x)));
+  pintar();
+  return caja;
+}
+
+/** O que é da pessoa: aparência, PIN, clave e sair. */
+function perfil() {
+  const { usuario } = estado;
+  const caja = h('div.perfil-caja', { popover: 'auto', onclick: (ev) => ev.target.closest('a, button') && caja.hidePopover() },
+    h('p', null, h('b', null, usuario.nombre), h('span.suave', null, usuario.email), h('span.suave', null, ROL[usuario.rol])),
+    ajustesDelAparato(),
+    h('div.enlaces', null,
+      h('a', { href: '#/mas?abrir=pin' }, icono('bien'), usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN'),
+      h('a', { href: '#/mas?abrir=clave' }, icono('ojo'), 'Cambiar clave'),
+      h('button', { onclick: copiarDatos }, icono('copiar'), 'Copiar datos para el soporte'),
+      h('button', { onclick: (ev) => sesion.salir(ev.currentTarget) }, icono('irse'), 'Salir')));
+  return [h('button.perfil', { popoverTargetElement: caja, title: 'Tu cuenta' }, icono('persona'), h('span', null, usuario.nombre.split(' ')[0])), caja];
+}
 
 export function moldura() {
   estado.bodega = deLaLista(localStorage.getItem(llave())) || estado.bodegas[0];
-  const varias = estado.bodegas.length > 1, busca = buscadorDeFichas(), main = h('main', { id: 'contenido' });
-  document.getElementById('app').replaceChildren(
+  const busca = buscadorDeFichas(true), main = h('main', { id: 'contenido' }), app = document.getElementById('app');
+  // Enquanto a pessoa não escolhe, a janela estreita começa com o menu recolhido.
+  const recoger = () => app.classList.toggle('corto', (localStorage.getItem('menu') || (innerWidth < 1080 ? 'corto' : 'largo')) === 'corto');
+  app.replaceChildren(
     h('header.techo', null,
-      h('a.marca', { href: '#/' }, estado.empresa.nombre),
+      h('button.quieto.recoger', { 'aria-label': 'Recoger el menú', title: 'Recoger el menú', onclick: () => {
+        localStorage.setItem('menu', app.classList.contains('corto') ? 'largo' : 'corto');
+        recoger();
+      } }, icono('menu')),
+      h('a.marca', { href: '#/' }, h('img', { src: 'icono.svg', alt: '', width: 26, height: 26 }), h('span', null, estado.empresa.nombre)),
       h('div.busca', null, busca, h('kbd', null, '/')),
-      chip,
-      h('div.lugar', null, varias
-        ? elegir(estado.bodegas.map((b) => [b.id, b.nombre]), estado.bodega.id, {
-          'aria-label': 'Bodega', onchange: (ev) => { usarBodega(ev.target.value); repintar(); },
-        })
-        : h('span', null, estado.bodega.nombre))),
+      h('div.lados', null, chip,
+        h('div.lugar', null, estado.bodegas.length > 1
+          ? elegir(estado.bodegas.map((b) => [b.id, b.nombre]), estado.bodega.id, {
+            'aria-label': 'Bodega', onchange: (ev) => { usarBodega(ev.target.value); repintar(); },
+          })
+          : h('span', null, estado.bodega.nombre)),
+        perfil())),
     h('nav', { 'aria-label': 'Principal' },
-      enlace('', 'inicio', 'Inicio'),
-      enlace('productos', 'productos', 'Productos'),
-      hayCamara() && h('button.escanear', { 'aria-label': 'Escanear', onclick: () => escanear({ alLeer: (codigo) => { busca.leer(codigo); } }) }, icono('codigo')),
-      mueve() && enlace('documentos', 'documentos', 'Documentos'),
-      enlace('mas', 'mas', 'Más'),
-      mueve() && h('div.rapidas', null, enlace('entrada', 'entrada', 'Entrada', 'F2'), enlace('salida', 'salida', 'Salida', 'F4'),
-        varias && enlace('traslado', 'traslado', 'Traslado', 'F6'), enlace('conteo', 'conteo', 'Contar', 'F8'))),
-    main);
+      h('div.menu', null, grupos().map(grupo)),
+      h('div.barra-baja', null,
+        enlace(['', 'inicio', 'Inicio']),
+        enlace(['productos', 'productos', 'Productos']),
+        hayCamara() && h('button.escanear', { 'aria-label': 'Escanear', onclick: () => escanear({ alLeer: (codigo) => { busca.leer(codigo); } }) }, icono('codigo')),
+        mueve() && enlace(['documentos', 'documentos', 'Documentos']),
+        enlace(['mas', 'mas', 'Más']))),
+    main, pie());
+  recoger();
   pintarEn(main);
 }

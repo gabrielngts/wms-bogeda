@@ -12,6 +12,8 @@ export const varios = (n, uno, muchos) => `${num(n)} ${n === 1 ? uno : muchos}`;
 export const paraEscribir = (n, costo) => (n === null || n === undefined ? '' : (costo ? nfCosto : nf).format(n));
 /** Três casas, como no servidor: 0,1 + 0,2 é 0,3. */
 export const redondo = (n) => Math.round(n * 1000) / 1000;
+/** Sem acento nem maiúscula, para comparar o que se escreve. */
+export const llano = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Só os pedaços que existem: «A-03 · 5 unidades». */
 export const juntar = (...partes) => partes.filter(Boolean).join(' · ');
 
@@ -44,6 +46,7 @@ export const cuando = (iso) => (dia(iso) === 'Hoy' ? hora(iso) : `${dia(iso)}, $
 export const diaSolo = (d) => dia(d + 'T12:00:00-04:00');
 export const corta = (d) => d.split('-').reverse().join('-');
 
+export const ROL = { ADMIN: 'Administrador', BODEGA: 'Bodega', CONSULTA: 'Solo consulta' };
 export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', TRASLADO: 'Traslado', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
 export const MOTIVO = {
   COMPRA: 'Compra', SALDO_INICIAL: 'Stock inicial', DEVOLUCION: 'Devolución de cliente',

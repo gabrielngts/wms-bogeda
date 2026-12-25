@@ -29,7 +29,7 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
     return filas(
         f"""
         with aqui as materialized (select * from v_stock where empresa_id = %(e)s)
-        select p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo, p.controla_lote,
+        select count(*) over () as total, p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo, p.controla_lote,
                coalesce(v.disponible, 0) as disponible,
                coalesce(t.total, 0) - coalesce(v.disponible, 0) as en_otras,
                coalesce(pb.ubicacion, '') as ubicacion,

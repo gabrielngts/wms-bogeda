@@ -48,7 +48,7 @@ function cerrarAqui() {
   localStorage.removeItem('ultimo-usuario');
   olvidarLocal();
 }
-export const salir = (boton) => intentar(boton, async () => {
+sesion.salir = (boton) => intentar(boton, async () => {
   const queda = porSubir();
   if (queda && !await pregunta('Falta subir cosas', `${varios(queda, 'registro', 'registros')} de este aparato todavía no ${queda === 1 ? 'llega' : 'llegan'} al servidor. Si sales, quedan guardados aquí hasta que vuelvas a entrar con tu usuario.`, 'Salir igual')) return;
   const yo = await api('POST', 'salir');
@@ -107,7 +107,7 @@ function pedir(conPin, listo) {
       h('form', { onsubmit: (ev) => { ev.preventDefault(); probar(); } }, input, btn),
       h('div.pila', null,
         conPin && h('button.quieto', { onclick: () => { quitar(); pedir(false, listo); } }, 'Usar mi clave'),
-        h('button.quieto', { onclick: () => salir() }, 'Entrar con otro usuario'))));
+        h('button.quieto', { onclick: () => sesion.salir() }, 'Entrar con otro usuario'))));
   document.body.append(d);
   d.showModal();
   input.focus();

@@ -85,5 +85,5 @@ export const borrarAlmacen = (id) => indexedDB.deleteDatabase(nombreBase(id));
 export const guardarDatos = (s) => s.put({
   version: local.version, hora: local.hora, desfase: local.desfase, rol: local.rol, contactos: local.contactos, pin: local.pin,
   abiertos: local.abiertos, formato: FORMATO,
-  yo: { usuario: estado.usuario, empresa: estado.empresa, bodegas: estado.bodegas, danados: estado.danados, conteos: estado.conteos },
+  yo: { usuario: estado.usuario, empresa: estado.empresa, bodegas: estado.bodegas, danados: estado.danados, conteos: estado.conteos, sistema: estado.sistema },
 }, 'todo');

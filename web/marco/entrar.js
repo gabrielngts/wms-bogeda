@@ -2,6 +2,7 @@
 import { h } from '../base/elementos.js';
 import { campo, formar } from '../base/formularios.js';
 import { api } from '../base/servidor.js';
+import { version } from './pie.js';
 
 const texto = (props) => h('input', { required: true, ...props });
 const correo = () => texto({ type: 'email', autocomplete: 'username', autocapitalize: 'off', maxLength: 254 });
@@ -28,7 +29,8 @@ export function entrar(listo, alta = 'cerrada') {
     const btn = h('button.principal.ancho', { type: 'submit' }, boton);
     caja.replaceChildren(h('div.tarjeta', null,
       h('div.rotulo', null, h('img', { src: 'icono.svg', alt: '', width: 44, height: 44 }), h('h1', null, 'Bodega')),
-      formar(btn, async () => listo(await enviar()), campos, btn, { noValidate: false }), pie));
+      formar(btn, async () => listo(await enviar()), campos, btn, { noValidate: false }), pie),
+    h('p.version', null, version()));
     caja.querySelector('input').focus();
   }
   function ingreso() {

@@ -1,9 +1,10 @@
 // O que mais de uma seção usa.
 import { h, icono } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
-import { conSigno, cuando, diaSolo, juntar, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
+import { conSigno, cuando, dia, diaSolo, hora, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
 import { elegir, formulario } from '../base/formularios.js';
 import { api, red } from '../base/servidor.js';
+import { tabla } from '../base/tabla.js';
 import { hoy, local } from '../local/almacen.js';
 import { deAqui } from '../local/catalogo.js';
 import { ciclo, conRespaldo } from '../local/ciclo.js';
@@ -31,33 +32,40 @@ export async function productoDelCamino(q, ruta) {
 
 // ------------------------------------------------------------ documentos em uma lista
 
-/** `momento` já formatado: na lista agrupada por dia basta a hora. */
-export function filaDoc(d, momento = cuando(d.fecha)) {
-  if (d.tipo === 'CONTEO') return filaConteo(d, momento);
-  const abierto = d.estado === 'PENDIENTE', anulado = d.estado === 'ANULADO', entra = d.tipo === 'ENTRADA', traslado = d.tipo === 'TRASLADO';
-  const que = d.contacto || (traslado ? `${d.bodega} → ${d.destino}` : entra || d.tipo === 'SALIDA' ? MOTIVO[d.motivo].toLowerCase() : MOTIVO[d.motivo]);
-  const cosas = d.resumen || varios(d.productos, 'producto', 'productos'), conSentido = !traslado && !d.pendiente && d.cantidad;
-  return h('a.fila', { href: '#/documentos/' + d.id, class: anulado ? 'anulado' : '' },
-    h('span.crece', null,
-      h('b', null, tituloDoc(d), h('span.suave', null, ' · ', que)),
-      h('small', null, d.pendiente
-        ? juntar(cosas, !abierto ? momento : d.entrega && `${entra ? 'llega' : 'para'} ${diaSolo(d.entrega).toLowerCase()}`, estado.bodegas.length > 1 && d.bodega)
-        : juntar(cosas, momento, d.quien)),
-      abierto && h('span.estado.pendiente', null, entra ? 'por llegar' : 'por preparar'),
-      abierto && d.entrega && d.entrega < hoy() && h('span.marca-roja', null, entra ? 'atrasada' : 'atrasado'),
-      d.revisar && h('span.marca-roja', null, 'por revisar'),
-      anulado && h('span.marca-gris', null, 'anulado')),
-    d.cantidad !== null && h('span.cifra', { class: conSentido > 0 && !anulado ? 'verde' : '' }, (conSentido ? conSigno : num)(d.cantidad)));
+const deQue = (d) => d.contacto || (d.tipo === 'TRASLADO' ? `${d.bodega} → ${d.destino}`
+  : ['ENTRADA', 'SALIDA', 'CONTEO'].includes(d.tipo) ? MOTIVO[d.motivo].toLowerCase() : MOTIVO[d.motivo]);
+
+/** A situação, sempre com palavra. Um documento fechado e em ordem não leva nada. */
+function estadoDe(d) {
+  const conteo = d.tipo === 'CONTEO', entra = d.tipo === 'ENTRADA';
+  if (d.estado === 'ANULADO') return h('span.estado', null, conteo ? 'descartado' : 'anulado');
+  if (d.revisar) return h('span.estado.malo', null, 'por revisar');
+  if (d.estado !== 'PENDIENTE') return null;
+  if (conteo) return h('span.estado.medio', null, 'abierto');
+  return d.entrega && d.entrega < hoy() ? h('span.estado.malo', null, entra ? 'atrasada' : 'atrasado')
+    : h('span.estado.medio', null, entra ? 'por llegar' : 'por preparar');
 }
-function filaConteo(d, momento) {
-  const abierto = d.estado === 'PENDIENTE', anulado = d.estado === 'ANULADO';
-  return h('a.fila', { href: abierto ? '#/conteo' : '#/documentos/' + d.id, class: anulado ? 'anulado' : '' },
-    h('span.crece', null,
-      h('b', null, tituloDoc(d), h('span.suave', null, ' · ', MOTIVO[d.motivo].toLowerCase())),
-      h('small', null, juntar(varios(d.productos, 'producto', 'productos'), momento, d.quien)),
-      abierto && h('span.marca-gris', null, 'abierto'), anulado && h('span.marca-gris', null, 'descartado')),
-    d.diferencias !== null && h('small', null, d.diferencias ? varios(d.diferencias, 'diferencia', 'diferencias') : 'todo calzó'));
+function cantidadDe(d) {
+  if (d.tipo === 'CONTEO') return d.diferencias === null ? null : h('small', null, d.diferencias ? varios(d.diferencias, 'diferencia', 'diferencias') : 'todo calzó');
+  if (d.cantidad === null) return null;
+  const conSentido = d.tipo !== 'TRASLADO' && !d.pendiente && d.cantidad;
+  return h('b.cifra', { class: conSentido > 0 && d.estado !== 'ANULADO' ? 'verde' : '' }, (conSentido ? conSigno : num)(d.cantidad));
 }
+const fechaDe = (d, porDia) => (d.pendiente && d.estado === 'PENDIENTE'
+  ? d.entrega && `${d.tipo === 'ENTRADA' ? 'llega' : 'para'} ${diaSolo(d.entrega).toLowerCase()}`
+  : porDia ? [h('span.solo-pc', null, dia(d.fecha), ', '), hora(d.fecha)] : cuando(d.fecha));
+
+/** `porDia`: no celular a lista já vem separada por dia, então basta a hora. `corta`: sem o que se vê ao abrir. */
+export const tablaDocs = ({ porDia = false, corta = false } = {}) => tabla([
+  ['Documento', (d) => [tituloDoc(d), h('span.suave.solo-movil', null, ' · ', deQue(d))]],
+  ['Contacto o motivo', deQue, 'solo-pc', 'minmax(150px, 2fr)'],
+  ['Productos', (d) => d.resumen || varios(d.productos, 'producto', 'productos'), '', 'minmax(120px, 2fr)'],
+  ['Fecha', (d) => fechaDe(d, porDia)],
+  ...(estado.bodegas.length > 1 && !corta ? [['Bodega', (d) => d.bodega, 'solo-pc']] : []),
+  ['Registró', (d) => (d.pendiente ? '' : d.quien)],
+  ...(corta ? [] : [['Estado', estadoDe, 'situacion']]),
+  ['Cantidad', cantidadDe, 'fin'],
+], (d) => ({ href: d.tipo === 'CONTEO' && d.estado === 'PENDIENTE' ? '#/conteo' : '#/documentos/' + d.id, class: d.estado === 'ANULADO' ? 'anulado' : '' }));
 
 // ------------------------------------------------------------ fornecedor ou cliente
 

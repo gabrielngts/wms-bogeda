@@ -57,7 +57,13 @@ export async function repintar() {
   if (mia !== vuelta) return;
   anterior = donde;
   document.body.dataset.seccion = seccion;
-  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('aqui', a.dataset.seccion === seccion));
+  // No celular, o que não cabe na barra de baixo está em Más.
+  const enBarra = document.querySelector(`.barra-baja [data-seccion="${seccion}"]`);
+  document.querySelectorAll('nav a').forEach((a) => {
+    const aqui = a.dataset.seccion === seccion || (!enBarra && a.dataset.seccion === 'mas');
+    a.classList.toggle('aqui', aqui);
+    if (aqui) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   main.removeAttribute('aria-busy');
   main.replaceChildren(nodo);
   latir();

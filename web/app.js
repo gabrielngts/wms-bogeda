@@ -41,15 +41,15 @@ navegar([
   [/^(traslado)$/, mover, 'traslado', mueve],
   [/^conteo$/, conteo, 'conteo', mueve],
   [/^conteo\/revisar$/, revisar, 'conteo', mueve],
-  [/^pendientes$/, pendientes, 'mas', mueve],
+  [/^pendientes$/, pendientes, 'pendientes', mueve],
   [/^documentos$/, documentos, 'documentos', mueve],
   [/^documentos\/(\d+)$/, documento, 'documentos', mueve],
   [/^mas$/, mas, 'mas'],
-  [/^mas\/contactos$/, contactos, 'mas', mueve],
-  [/^mas\/importar$/, importar, 'mas', esAdmin],
-  [/^mas\/empresa$/, empresa, 'mas', esAdmin],
-  [/^mas\/bodegas$/, bodegas, 'mas', esAdmin],
-  [/^mas\/usuarios$/, usuarios, 'mas', esAdmin],
+  [/^mas\/contactos$/, contactos, 'contactos', mueve],
+  [/^mas\/importar$/, importar, 'importar', esAdmin],
+  [/^mas\/empresa$/, empresa, 'empresa', esAdmin],
+  [/^mas\/bodegas$/, bodegas, 'bodegas', esAdmin],
+  [/^mas\/usuarios$/, usuarios, 'usuarios', esAdmin],
 ]);
 escucharTeclado();
 guardarApp();
