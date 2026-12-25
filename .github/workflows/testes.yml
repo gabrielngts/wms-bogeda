@@ -42,6 +42,6 @@ jobs:
       - name: O que deu
         if: always()
         run: |
-          nivel=notice; [ "${{ job.status }}" = success ] || nivel=error
-          { grep -E '^(ok|FALHA|nota)' saida.txt; [ $nivel = notice ] || tail -n 40 saida.txt; } > resumo.txt || true
-          echo "::$nivel title=Instalação::$(tail -c 3500 resumo.txt | sed -z 's/%/%25/g; s/\n/%0A/g')"
+          anotar() { echo "::$1 title=$2::$(tail -c 3500 | sed -z 's/%/%25/g; s/\n/%0A/g')"; }
+          grep -E '^(ok|nota)' saida.txt | anotar notice "O que funciona"
+          [ "${{ job.status }}" = success ] || { tail -n 12 saida.txt; grep -B 3 '^FALHA' saida.txt; } | anotar error "O que falhou"

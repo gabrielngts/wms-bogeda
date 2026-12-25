@@ -107,12 +107,22 @@ async function guardarPedidoNuevo(p) {
   await p.espera(200);
   ok('pedido exige cliente', /Elige el cliente/.test(await p.texto('.errores')), await p.texto('.errores'));
   await elegirContacto(p, 'Restaurante El Roble');
-  await p.click('.pie .deja');
-  await esperarDialogo(p);
+  await p.keyboard.press('Escape');
+  const pregunta = await esperarDialogo(p);
+  ok('ao parar, diz onde fica e como seguir em outro', /solo en este aparato/.test(pregunta) && /seguir en otro/.test(pregunta), pregunta);
+  await p.foto('parar');
+  await responder(p, 'Guardar como pedido');
+  await esperarDialogo(p, '¿Para cuándo es?');
   await p.foto('guardar-pedido');
   await confirmar(p);
   await p.waitForSelector('.hecho:not([hidden])');
   ok('pedido guardado', /Pedido \d+ guardado/.test(await p.texto('.hecho')), await p.texto('.hecho'));
+}
+
+async function seguirEnOtroAparato() {
+  const p = await abrir(ana, { ancho: 1280 });
+  const inicio = await p.texto('#contenido');
+  ok('o pedido guardado aparece em outro aparelho', /2 pedidos por preparar/.test(inicio), inicio);
 }
 
 async function verFicha(p) {
@@ -172,6 +182,7 @@ correr(async () => {
   await recibirCompra(p);
   await darDeBajaLoQuebrado(p);
   await guardarPedidoNuevo(p);
+  await seguirEnOtroAparato();
   await verFicha(p);
   await cambiarPedido(p);
   await anularPedido(p);

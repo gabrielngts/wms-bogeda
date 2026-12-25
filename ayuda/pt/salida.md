@@ -17,7 +17,7 @@ Serve para descontar do estoque o que você vendeu.
 - O app não emite boletas nem faturas do SII, o fisco do Chile. Só guarda o número da que você fez.
 - Se aparecer «Só restam 3 de Óleo.», revise a quantidade. Se a mercadoria está ali, registre primeiro a entrada que falta.
 - Se aparecer «De Óleo restam 2 livres: 5 estão em pedidos.», o resto está guardado para outros clientes.
-- Se não der tempo de terminar, toque em **Cancelar** e escolha **Deixar para depois**. A lista espera você nesse aparelho.
+- Se não der tempo de terminar, toque em **Cancelar** e escolha **Deixar para depois**. A lista espera você só nesse aparelho. Para continuar em outro, escolha **Salvar como pedido**.
 
 ## Tirar algo que não é uma venda
 id: salida-sin-venta
@@ -42,7 +42,7 @@ Serve para descontar o que você usou, o que quebrou ou venceu, e o que devolve 
 id: salida-pedido
 pantalla: salida
 quien: ADMIN, BODEGA
-preguntas: Um cliente me encomendou algo | Como reservo produtos? | Como deixo um pedido pendente? | Já pagaram mas retiram amanhã | Como separo mercadoria para um cliente?
+preguntas: Um cliente me encomendou algo | Como reservo produtos? | Como deixo um pedido pendente? | Já pagaram mas retiram amanhã | Como separo mercadoria para um cliente? | Posso começar no computador e terminar no celular? | Como continuo em outro aparelho?
 
 Serve para guardar o que pedem a você. Fica reservado, e o estoque só baixa quando você entrega.
 
@@ -54,6 +54,7 @@ Serve para guardar o que pedem a você. Fica reservado, e o estoque só baixa qu
 6. Toque em **Salvar**. O pedido fica em **Início** e em **Documentos**.
 
 - Se não aparecer **Salvar como pedido**, peça ao suporte que ligue **Usar pedidos e compras a chegar**.
+- Serve também para começar no computador e terminar no celular. Abra em **Início** no outro aparelho.
 - Se aparecer «Escolha o cliente do pedido.», escolha um. Um pedido sempre leva cliente.
 - Para corrigir, abra o pedido e toque em **Alterar o pedido**. Para soltar o reservado, toque em **Anular**. Só pode quem o criou ou o administrador.
 

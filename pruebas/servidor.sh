@@ -115,4 +115,4 @@ ok "a chave do repositório privado" tem "$(bodega chave 2>&1)" "ssh-ed25519"
 
 echo "nota  memória: $(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | sed 's| / .*||' | paste -sd ' ')"
 echo "nota  imagem: $(docker image ls bodega-app --format '{{.Size}}')"
-[ $MAL = 0 ] && echo "Tudo certo." || { echo "Falhas: $MAL"; dc logs --tail 40; exit 1; }
+[ $MAL = 0 ] && echo "Tudo certo." || { echo "Falhas: $MAL"; dc logs --tail 12 app caddy; exit 1; }

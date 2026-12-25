@@ -1,4 +1,4 @@
-# Bodega 2.0
+# Bodega 2.1
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. Em espanhol, português e inglês.
 

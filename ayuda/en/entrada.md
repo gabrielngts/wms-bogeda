@@ -38,6 +38,7 @@ Use this to remember what you bought and is on its way. It does not add to the s
 
 - If **Leave as on the way** does not appear, ask support to turn on **Use orders and purchases on the way**.
 - If you made a mistake, open the purchase and tap **Change the purchase** or **Void**. Only the person who created it or the administrator can.
+- It also lets you continue on another device: open it from **Home**.
 - You enter the batch and the expiry date when you receive it.
 
 ## Receive a purchase, complete or in parts

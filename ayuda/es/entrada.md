@@ -38,6 +38,7 @@ Sirve para recordar lo que compraste y viene en camino. No suma al stock hasta q
 
 - Si no aparece **Dejar por llegar**, pide al soporte que active **Usar pedidos y compras por llegar**.
 - Si te equivocaste, abre la compra y toca **Cambiar la compra** o **Anular**. Solo puede quien la creó o el administrador.
+- Sirve también para seguir en otro aparato: ábrela desde **Inicio**.
 - El lote y el vencimiento se escriben al recibirla.
 
 ## Recibir una compra, completa o en partes

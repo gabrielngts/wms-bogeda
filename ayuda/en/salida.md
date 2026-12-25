@@ -17,7 +17,7 @@ Use this to take what you sold out of the stock.
 - The app does not issue receipts or invoices for the SII, the tax office of Chile. It only keeps the number of the one you made.
 - If you see «Only 3 of Oil left.», check the quantity. If the merchandise is there, first record the goods in that is missing.
 - If you see «2 of Oil are free: 5 are in orders.», the rest is kept for other customers.
-- If you cannot finish, tap **Cancel** and choose **Leave it for later**. The list waits for you on that device.
+- If you cannot finish, tap **Cancel** and choose **Leave it for later**. The list waits for you only on that device. To continue on another one, choose **Save as order**.
 
 ## Take out something that is not a sale
 id: salida-sin-venta
@@ -42,7 +42,7 @@ Use this to take out what you used, what broke or expired, and what you return t
 id: salida-pedido
 pantalla: salida
 quien: ADMIN, BODEGA
-preguntas: A customer ordered something from me | How do I reserve products? | How do I leave an order pending? | They paid but will pick it up tomorrow | How do I set merchandise aside for a customer?
+preguntas: A customer ordered something from me | How do I reserve products? | How do I leave an order pending? | They paid but will pick it up tomorrow | How do I set merchandise aside for a customer? | Can I start on the computer and finish on the phone? | How do I continue on another device?
 
 Use this to save what you are asked for. It stays reserved, and the stock goes down only when you deliver it.
 
@@ -54,6 +54,7 @@ Use this to save what you are asked for. It stays reserved, and the stock goes d
 6. Tap **Save**. The order stays in **Home** and in **Documents**.
 
 - If **Save as order** does not appear, ask support to turn on **Use orders and purchases on the way**.
+- It also lets you start on the computer and finish on the phone. Open it from **Home** on the other device.
 - If you see «Choose the customer for the order.», choose one. An order always has a customer.
 - To correct it, open it and tap **Change the order**. To release what is reserved, tap **Void**. Only the person who created it or the administrator can.
 

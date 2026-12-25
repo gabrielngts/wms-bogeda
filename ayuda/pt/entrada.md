@@ -38,6 +38,7 @@ Serve para lembrar o que você comprou e está a caminho. Não soma ao estoque a
 
 - Se não aparecer **Deixar a chegar**, peça ao suporte que ligue **Usar pedidos e compras a chegar**.
 - Se você errou, abra a compra e toque em **Alterar a compra** ou **Anular**. Só pode quem a criou ou o administrador.
+- Serve também para continuar em outro aparelho: abra em **Início**.
 - O lote e o vencimento se escrevem ao receber.
 
 ## Receber uma compra, completa ou em partes

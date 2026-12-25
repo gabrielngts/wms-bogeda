@@ -137,8 +137,10 @@ export async function mover({ arg: tipo, q }) {
   async function cancelar() {
     if (!m.lineas.length) { ir(''); return; }
     const que = await escoger(QUE_HACEMOS[tipo],
-      t('Tiene {cuantos} y todavía no se registra.', { cuantos: varios(m.lineas.length, 'producto', 'productos') }),
-        [['dejar', t('Dejarlo para después')], ['borrar', t('Descartarlo')]]);
+      [h('p', null, t('Tiene {cuantos} y todavía no se registra. Si lo dejas, te espera solo en este aparato.', { cuantos: varios(m.lineas.length, 'producto', 'productos') })),
+        m.deja && h('p', null, t('Para seguir en otro, toca «{boton}».', { boton: m.deja.boton }))],
+      [['dejar', t('Dejarlo para después')], ...(m.deja ? [['pendiente', m.deja.boton]] : []), ['borrar', t('Descartarlo')]]);
+    if (que === 'pendiente') { dejarPendiente(); return; }
     if (que === 'borrar') vaciar();
     if (que) ir('');
   }

@@ -17,7 +17,7 @@ Sirve para descontar del stock lo que vendiste.
 - La app no emite boletas ni facturas del SII. Solo guarda el número de la que hiciste.
 - Si aparece «Solo quedan 3 de Aceite.», revisa la cantidad. Si la mercadería está ahí, registra primero la entrada que falta.
 - Si aparece «De Aceite quedan 2 libres: 5 están en pedidos.», el resto está guardado para otros clientes.
-- Si no alcanzas a terminar, toca **Cancelar** y elige **Dejarlo para después**. La lista te espera en ese aparato.
+- Si no alcanzas a terminar, toca **Cancelar** y elige **Dejarlo para después**. La lista te espera solo en ese aparato. Para seguir en otro, elige **Guardar como pedido**.
 
 ## Sacar algo que no es una venta
 id: salida-sin-venta
@@ -42,7 +42,7 @@ Sirve para descontar lo que usaste, lo que se rompió o venció, y lo que devuel
 id: salida-pedido
 pantalla: salida
 quien: ADMIN, BODEGA
-preguntas: Un cliente me encargó algo | ¿Cómo reservo productos? | ¿Cómo dejo un pedido pendiente? | Me pagaron pero lo retiran mañana | ¿Cómo aparto mercadería para un cliente?
+preguntas: Un cliente me encargó algo | ¿Cómo reservo productos? | ¿Cómo dejo un pedido pendiente? | Me pagaron pero lo retiran mañana | ¿Cómo aparto mercadería para un cliente? | ¿Puedo empezar en el computador y terminar en el celular? | ¿Cómo sigo en otro aparato?
 
 Sirve para guardar lo que te piden. Queda reservado, y el stock baja solo cuando lo entregas.
 
@@ -54,6 +54,7 @@ Sirve para guardar lo que te piden. Queda reservado, y el stock baja solo cuando
 6. Toca **Guardar**. El pedido queda en **Inicio** y en **Documentos**.
 
 - Si no aparece **Guardar como pedido**, pide al soporte que active **Usar pedidos y compras por llegar**.
+- Sirve también para empezar en el computador y terminar en el celular. Ábrelo desde **Inicio** en el otro aparato.
 - Si aparece «Elige el cliente del pedido.», elige uno. Un pedido siempre lleva cliente.
 - Para corregirlo, ábrelo y toca **Cambiar el pedido**. Para soltar lo reservado, toca **Anular**. Solo puede quien lo creó o el administrador.
 

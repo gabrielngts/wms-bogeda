@@ -10,7 +10,7 @@ from functools import cache
 from django.conf import settings
 from django.utils import timezone
 
-VERSION = "2.0"
+VERSION = "2.1"
 
 
 @cache

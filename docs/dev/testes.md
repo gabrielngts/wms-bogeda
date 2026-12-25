@@ -78,7 +78,7 @@ Cada envio para `main` roda `.github/workflows/testes.yml`, com duas partes. Se 
 
 CUIDADO: não rode `pruebas/servidor.sh` no seu PC nem num servidor em uso. Ele apaga o Docker da máquina.
 
-NOTA: com o repositório privado, o GitHub conta os minutos. O plano grátis dá 2.000 por mês e cada envio gasta uns 10.
+NOTA: com o repositório privado, o GitHub cobra os minutos. O plano grátis inclui US$ 12 por mês, uns 2.000 minutos. Cada envio gasta uns 7.
 
 ## Antes de publicar
 
