@@ -19,6 +19,8 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
         donde.append("pb.minimo > 0 and coalesce(v.disponible, 0) + coalesce(v.por_llegar, 0) <= pb.minimo")
     elif filtro == "sin":
         donde.append("coalesce(v.disponible, 0) <= 0")
+    elif filtro == "vence":
+        donde.append("vence.dia is not null")
     if q:
         campo = _LIMPIO.format("p.nombre || ' ' || p.sku || ' ' || p.categoria")
         palabras = []
@@ -38,15 +40,21 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
                coalesce(pb.ubicacion, '') as ubicacion,
                coalesce(pb.minimo, 0) as minimo, coalesce(pb.maximo, 0) as maximo,
                coalesce(pb.minimo, 0) > 0 and
-                 coalesce(v.disponible, 0) + coalesce(v.por_llegar, 0) <= pb.minimo as bajo
+                 coalesce(v.disponible, 0) + coalesce(v.por_llegar, 0) <= pb.minimo as bajo,
+               p.controla_lote, vence.dia as vence
           from producto p
           left join v_stock v on v.empresa_id = %(e)s and v.producto_id = p.id
                              and v.bodega_id = %(b)s
           left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = %(b)s
           left join (select producto_id, sum(disponible) as total from v_stock
                       where empresa_id = %(e)s group by 1) t on t.producto_id = p.id
+          left join (select s.producto_id, min(s.vencimiento) as dia
+                       from saldo s join empresa e on e.id = s.empresa_id
+                      where s.empresa_id = %(e)s and s.bodega_id = %(b)s and s.cantidad > 0
+                        and s.vencimiento <= current_date + e.dias_aviso
+                      group by 1) vence on vence.producto_id = p.id
          where {' and '.join(donde)}
-         order by lower(p.nombre), p.id
+         order by {'vence.dia, ' if filtro == 'vence' else ''}lower(p.nombre), p.id
          limit %(limite)s offset %(salto)s
         """,
         e=empresa, b=bodega, limite=limite, salto=salto, **p,
@@ -76,6 +84,20 @@ def stock(empresa, producto):
          order by b.tipo desc, b.id
         """,
         e=empresa, p=producto,
+    )
+
+
+def lotes(empresa, desde=-1, producto=None):
+    """Lotes com saldo, o que vence primeiro na frente. Zerado não aparece."""
+    return filas(
+        """
+        select s.producto_id as producto, s.bodega_id as bodega, s.lote, s.vencimiento, s.cantidad
+          from saldo s join producto p on p.id = s.producto_id
+         where s.empresa_id = %(e)s and p.controla_lote and s.cantidad <> 0 and p.version > %(v)s
+           and (%(p)s::bigint is null or p.id = %(p)s)
+         order by s.producto_id, s.vencimiento nulls last, s.lote
+        """,
+        e=empresa, v=desde, p=producto,
     )
 
 
@@ -109,6 +131,13 @@ def pendientes(empresa, bodega):
                    and pb.minimo > 0 and v.disponible + v.por_llegar <= pb.minimo) as bajo,
                (select count(*) from documento
                  where empresa_id = %(e)s and revisar) as revisar,
+               (select count(*) from documento where empresa_id = %(e)s and bodega_id = %(b)s
+                   and estado = 'PENDIENTE' and tipo = 'SALIDA') as pedidos,
+               (select count(*) from documento where empresa_id = %(e)s and bodega_id = %(b)s
+                   and estado = 'PENDIENTE' and tipo = 'ENTRADA') as compras,
+               (select count(*) from saldo s join producto p on p.id = s.producto_id
+                 where s.empresa_id = %(e)s and s.bodega_id = %(b)s and s.cantidad > 0 and p.activo
+                   and s.vencimiento <= current_date + (select dias_aviso from empresa where id = %(e)s)) as vencen,
                (select count(*) from producto where empresa_id = %(e)s) as productos
         """,
         e=empresa, b=bodega,
@@ -135,15 +164,16 @@ def auditoria(empresa=None):
 
 
 def sistema_en_conteo(doc):
-    """{linha: saldo que havia quando ela foi contada} = saldo de agora menos o que se moveu depois."""
+    """{linha: saldo do lote quando ela foi contada} = saldo de agora menos o que se moveu depois."""
     return {f["id"]: f["sistema"] for f in filas(
         """
         select l.id,
                coalesce((select sum(s.cantidad) from saldo s
-                          where s.producto_id = l.producto_id and s.bodega_id = d.bodega_id), 0)
+                          where s.producto_id = l.producto_id and s.bodega_id = d.bodega_id
+                            and s.lote = l.lote), 0)
              - coalesce((select sum(m.cantidad) from movimiento m
                           where m.producto_id = l.producto_id and m.bodega_id = d.bodega_id
-                            and m.fecha > l.contado_en), 0) as sistema
+                            and m.lote = l.lote and m.fecha > l.contado_en), 0) as sistema
           from linea l join documento d on d.id = l.documento_id
          where d.id = %(d)s
         """,
@@ -152,7 +182,7 @@ def sistema_en_conteo(doc):
 
 
 def no_contados(doc):
-    """Produtos com saldo, dentro do que se decidiu contar, que ninguém contou."""
+    """Produtos (ou lotes) com saldo, dentro do que se decidiu contar, que ninguém contou."""
     donde = {
         "TODO": "true",
         "CATEGORIA": "lower(p.categoria) = lower(%(valor)s)",
@@ -160,14 +190,14 @@ def no_contados(doc):
     }[doc.motivo]
     return filas(
         f"""
-        select p.id, p.nombre, s.saldo
+        select p.id, p.nombre, s.lote, s.vencimiento, s.cantidad as saldo
           from producto p
-          join (select producto_id, sum(cantidad) as saldo from saldo
-                 where bodega_id = %(b)s group by 1 having sum(cantidad) <> 0) s on s.producto_id = p.id
+          join saldo s on s.producto_id = p.id and s.bodega_id = %(b)s and s.cantidad <> 0
           left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = %(b)s
-         where p.empresa_id = %(e)s and not p.controla_lote and {donde}
-           and not exists (select 1 from linea l where l.documento_id = %(d)s and l.producto_id = p.id)
-         order by lower(p.nombre)
+         where p.empresa_id = %(e)s and {donde}
+           and not exists (select 1 from linea l
+                            where l.documento_id = %(d)s and l.producto_id = p.id and l.lote = s.lote)
+         order by lower(p.nombre), s.vencimiento
         """,
         b=doc.bodega_id, e=doc.empresa_id, d=doc.pk, valor=doc.nota,
     )
@@ -185,10 +215,10 @@ def pasillos(empresa, bodega):
 
 
 def para_el_aparato(empresa, desde):
-    """Produtos que mudaram depois da versão `desde`, com códigos e saldo por bodega."""
+    """Produtos que mudaram depois da versão `desde`, com códigos, saldo por bodega e lotes."""
     p = filas(
         """
-        select p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo,
+        select p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo, p.controla_lote,
                p.proveedor_id as proveedor,
                coalesce((select json_agg(json_build_array(c.codigo, c.factor) order by c.factor, c.id)
                            from codigo c where c.producto_id = p.id), '[]') as codigos
@@ -198,21 +228,39 @@ def para_el_aparato(empresa, desde):
     )
     todos = {x["id"]: x for x in p}
     for x in p:
-        x["stock"] = {}
+        x["stock"], x["lotes"] = {}, {}
     for s in filas(
         """
         select p.id, b.id as bodega, coalesce(v.fisico, 0) as fisico, coalesce(v.disponible, 0) as disponible,
                coalesce(pb.ubicacion, '') as ubicacion, coalesce(pb.minimo, 0) as minimo,
-               coalesce(pb.maximo, 0) as maximo
+               coalesce(pb.maximo, 0) as maximo, coalesce(v.por_llegar, 0) as por_llegar,
+               coalesce(v.reservado, 0) as reservado
           from producto p
-          join bodega b on b.empresa_id = p.empresa_id and b.tipo = 'NORMAL' and b.activa
+          join bodega b on b.empresa_id = p.empresa_id and b.activa and b.tipo = 'NORMAL'
           left join v_stock v on v.empresa_id = %(e)s and v.producto_id = p.id and v.bodega_id = b.id
           left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = b.id
-         where p.empresa_id = %(e)s and p.version > %(v)s and (v.producto_id is not null or pb.producto_id is not null)
+         where p.empresa_id = %(e)s and p.version > %(v)s
+           and (v.producto_id is not null or pb.producto_id is not null)
         """,
         e=empresa, v=desde,
     ):
         # Lista curta em vez de nomes repetidos: com 10 mil produtos isso pesa no celular.
         todos[s["id"]]["stock"][s["bodega"]] = [
-            s["fisico"], s["disponible"], s["ubicacion"], s["minimo"], s["maximo"]]
+            s["fisico"], s["disponible"], s["ubicacion"], s["minimo"], s["maximo"], s["por_llegar"], s["reservado"]]
+    # À parte, e não num join só: logo depois de importar 5 mil produtos o Postgres ainda não tem
+    # estatísticas e recalcularia esta soma para cada produto.
+    for s in filas(
+        """
+        select s.producto_id as id, s.bodega_id as bodega, sum(s.cantidad) as fisico
+          from saldo s
+          join bodega b on b.id = s.bodega_id and b.tipo = 'DANADOS' and b.activa
+          join producto p on p.id = s.producto_id
+         where s.empresa_id = %(e)s and p.version > %(v)s
+         group by 1, 2 having sum(s.cantidad) <> 0
+        """,
+        e=empresa, v=desde,
+    ):
+        todos[s["id"]]["stock"][s["bodega"]] = [s["fisico"], s["fisico"], "", 0, 0, 0, 0]
+    for s in lotes(empresa, desde):
+        todos[s["producto"]]["lotes"].setdefault(s["bodega"], []).append([s["lote"], s["vencimiento"], s["cantidad"]])
     return p

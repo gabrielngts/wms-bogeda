@@ -39,9 +39,10 @@ export async function prepararCamara() {
 }
 
 let audio;
-function sonar(bien) {
+/** Um toque agudo se leu bem, um grave se não. */
+export function sonar(bien) {
   navigator.vibrate?.(bien ? 60 : [80, 60, 80]);
-  if (!audio) return;
+  try { audio ??= new AudioContext(); } catch { return; }
   const o = audio.createOscillator(), g = audio.createGain();
   o.frequency.value = bien ? 1500 : 320;
   g.gain.value = 0.15;

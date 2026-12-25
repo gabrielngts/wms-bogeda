@@ -15,7 +15,7 @@ from datetime import datetime, time
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 import openpyxl
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -229,6 +229,10 @@ def importar(usuario, datos):
         empresa = motor.turno(usuario)
         hacer = _productos if tipo == "productos" else _ventas
         r = hacer(empresa, usuario, bodega, datos_filas, datos, datos.get("importar") is True)
+        if datos.get("importar") is True and len(datos_filas) > 200:
+            # Sem isto o Postgres só percebe as linhas novas minutos depois, e até lá as listas travam.
+            with connection.cursor() as c:
+                c.execute("analyze producto, codigo, producto_bodega, saldo, documento, linea, movimiento")
     r["problemas"].sort(key=lambda p: p["fila"])
     return {**base, **r, "total_problemas": len(r["problemas"]), "problemas": r["problemas"][:200]}
 

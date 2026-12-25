@@ -35,7 +35,7 @@ class Command(BaseCommand):
         ahora = timezone.now()
         marca = secrets.token_hex(2)
         clave = secrets.token_urlsafe(9)
-        e = Empresa.objects.create(nombre="Ferretería Ana")
+        e = Empresa.objects.create(nombre="Ferretería Ana", usa_pedidos=True, usa_lotes=True)
         ana = Usuario(empresa=e, nombre="Ana", email=f"ana-{marca}@demo.cl", rol="ADMIN")
         luis = Usuario(empresa=e, nombre="Luis", email=f"luis-{marca}@demo.cl", rol="BODEGA")
         for u in (ana, luis):
@@ -80,4 +80,20 @@ class Command(BaseCommand):
             if lineas:
                 mover(luis, "SALIDA", "VENTA", dias, central, lineas,
                       **({"contacto": roble.pk} if dias % 5 == 0 else {}))
+        # Etapa 3: um produto com vencimento, um traslado, um pedido por preparar e uma compra por chegar.
+        hoy = timezone.localdate()
+        pega = Producto.objects.create(empresa=e, sku="ADH11", nombre="Adhesivo de montaje 370 g", categoria="Ferretería",
+                                       precio=4490, proveedor=sur, controla_lote=True)
+        Codigo.objects.create(empresa=e, producto=pega, codigo="780000100011")
+        ProductoBodega.objects.create(producto=pega, bodega=central, ubicacion="C-03", minimo=6, maximo=30)
+        mover(ana, "ENTRADA", "SALDO_INICIAL", 5, central, [
+            {"producto": pega.pk, "cantidad": n, "costo": 2300, "lote": lote, "vencimiento": (hoy + timedelta(days=d)).isoformat()}
+            for lote, n, d in (("L-204", 5, 21), ("L-311", 14, 260))])
+        mover(luis, "TRASLADO", "TRASLADO", 0, central, [{"producto": filas[4][0].pk, "cantidad": 4}], destino=local.pk)
+        mover(luis, "SALIDA", "VENTA", 0, central,
+              [{"producto": filas[0][0].pk, "cantidad": 6}, {"producto": filas[6][0].pk, "cantidad": 2}, {"producto": pega.pk, "cantidad": 7}],
+              contacto=roble.pk, pendiente=True, entrega=hoy.isoformat())
+        mover(ana, "ENTRADA", "COMPRA", 0, central,
+              [{"producto": filas[8][0].pk, "cantidad": 60, "costo": 3400}, {"producto": pega.pk, "cantidad": 24, "costo": 2350}],
+              contacto=sur.pk, pendiente=True, entrega=(hoy + timedelta(days=1)).isoformat())
         self.stdout.write(f"Administradora: {ana.email}\nBodega:         {luis.email}\nClave:          {clave}")

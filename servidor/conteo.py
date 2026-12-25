@@ -25,6 +25,11 @@ def contado(linea):
     return linea.hecha if linea.segunda is None else linea.segunda
 
 
+def clave(producto_id, lote):
+    """Quem se controla por lote se conta lote por lote. Na resposta, a chave é «12» ou «12|A»."""
+    return f"{producto_id}|{lote}" if lote else str(producto_id)
+
+
 def puede_cerrar(usuario):
     return usuario.es_admin or (usuario.rol == usuario.BODEGA and usuario.empresa.bodega_ajusta)
 
@@ -69,7 +74,7 @@ def contar(usuario, pk, datos):
     with transaction.atomic():
         motor.turno(usuario)
         doc = buscar(usuario, pk)
-        lineas = {x.producto_id: x for x in doc.lineas.select_related("contado_por")}
+        lineas = {clave(x.producto_id, x.lote): x for x in doc.lineas.select_related("contado_por")}
         respuesta = []
         for cruda in crudas:
             r = {"producto": cruda.get("producto") if isinstance(cruda.get("producto"), int) else None}
@@ -89,20 +94,22 @@ def _contar_uno(usuario, doc, lineas, cruda):
         raise Aviso("Ese producto no existe.")
     if not p.activo:
         raise Aviso(f"{p.nombre} está desactivado.")
+    nueva = Linea(producto=p, lote=v.texto(cruda.get("lote"), "el lote", 40))
     if cruda.get("quitar") is True:  # leu o produto errado: sai da contagem, não vira zero
-        if p.pk in lineas:
-            lineas.pop(p.pk).delete()
+        vieja = lineas.pop(clave(p.pk, nueva.lote), None)
+        if vieja:
+            vieja.delete()
         return {"estado": "ok", "cantidad": None}
-    if p.controla_lote:
-        raise Aviso(f"{p.nombre} se controla por lote y todavía no se puede contar aquí.")
+    motor.leer_lote(p, nueva, cruda, obligatorio=False)
+    llave = clave(p.pk, nueva.lote)
     n = v.numero(cruda.get("cantidad"), p.nombre)
-    if p.unidad == "UN" and n % 1:
-        raise Aviso(f"{p.nombre} se cuenta en unidades enteras.")
+    motor.enteras(p, n)
     hora = motor.hora_del_aparato(cruda.get("contado_en"))
-    x = lineas.get(p.pk)
+    x = lineas.get(llave)
     if x is None:
-        lineas[p.pk] = Linea.objects.create(
-            documento=doc, producto=p, hecha=n, contado_en=hora, contado_por=usuario)
+        nueva.documento, nueva.hecha, nueva.contado_en, nueva.contado_por = doc, n, hora, usuario
+        nueva.save()
+        lineas[llave] = nueva
         return {"estado": "ok", "cantidad": n}
 
     repite = cruda.get("segunda") is True or x.segunda is not None
@@ -169,7 +176,7 @@ def _mismo_que_se_vio(vistas, filas):
     """Fecha com os números que a pessoa viu na tela, ou não fecha."""
     if not isinstance(vistas, dict):
         raise Aviso("Revisa las diferencias antes de cerrar.")
-    ahora = {str(x.producto_id): dif for x, _, dif, _ in filas}
+    ahora = {clave(x.producto_id, x.lote): dif for x, _, dif, _ in filas}
     antes = {k: v.numero(n, "la diferencia", minimo=-v.TOPE * 2) for k, n in vistas.items()}
     if ahora != antes:
         raise Aviso("El conteo cambió mientras lo revisabas. Míralo de nuevo.", 409, "cambio")
@@ -179,7 +186,8 @@ def _en_cero(usuario, doc, faltan):
     ahora = timezone.now()
     productos = Producto.objects.in_bulk([f["id"] for f in faltan])
     nuevas = Linea.objects.bulk_create(
-        Linea(documento=doc, producto=productos[f["id"]], hecha=0, contado_en=ahora, contado_por=usuario)
+        Linea(documento=doc, producto=productos[f["id"]], lote=f["lote"], vencimiento=f["vencimiento"], hecha=0,
+              contado_en=ahora, contado_por=usuario)
         for f in faltan)
     return [(x, f["saldo"], -f["saldo"], False) for x, f in zip(nuevas, faltan)]
 
@@ -194,8 +202,10 @@ def _ajustar(empresa, usuario, conteo, cambios):
     lineas, libro = [], motor.Libro(ajuste, usuario, {x.producto_id for x, _ in cambios})
     for x, dif in cambios:
         p = x.producto
-        queda = libro.mover(p, conteo.bodega_id, "", None, dif, p.costo)
-        lineas.append(Linea(documento=ajuste, producto=p, sistema=queda - dif, hecha=queda, costo=p.costo))
+        libro.mover(p, conteo.bodega_id, x.lote, x.vencimiento, dif, p.costo)
+        queda = libro.saldo(p.pk, conteo.bodega_id, x.lote).cantidad
+        lineas.append(Linea(documento=ajuste, producto=p, lote=x.lote, vencimiento=x.vencimiento,
+                            sistema=queda - dif, hecha=queda, costo=p.costo))
     Linea.objects.bulk_create(lineas)
     libro.cerrar(empresa)
 

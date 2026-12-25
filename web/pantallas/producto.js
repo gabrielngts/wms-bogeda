@@ -1,7 +1,7 @@
 // Ficha, formulário e histórico de um produto.
 import {
   api, avisar, cabeza, campo, conSigno, cuando, dia, elegir, esAdmin, estado, Falla, h, hora, icono,
-  intentar, letrero, listaLarga, MEDIDA, MOTIVO, mueve, num, numero, pesos, pregunta, red, tituloDoc, vacio, varios,
+  intentar, letrero, listaLarga, MEDIDA, MOTIVO, mueve, num, numero, nombreLote, hoy, pesos, pregunta, red, tituloDoc, traslada, vacio, varios,
 } from '../piezas.js';
 import { ciclo, conRespaldo, fichaDeAqui, local } from '../local.js';
 import { escanear, hayCamara } from '../camara.js';
@@ -28,10 +28,16 @@ export async function producto({ arg }) {
         h('strong', { class: aqui.disponible <= 0 ? 'sin' : '' }, num(aqui.disponible)),
         h('span', null, p.unidad === 'UN' ? '' : u)),
       letrero(aqui.ubicacion)),
+    (aqui.reservado > 0 || aqui.por_llegar > 0 || aqui.vencido > 0) && h('div.papel.cuentas', null, [
+      ['En bodega', aqui.fisico], aqui.reservado > 0 && ['Reservado en pedidos', aqui.reservado],
+      aqui.vencido > 0 && ['Vencido', aqui.vencido, 'rojo'], aqui.por_llegar > 0 && ['Por llegar', aqui.por_llegar],
+    ].filter(Boolean).map(([t, n, clase]) => h('div.par', { class: clase || '' }, h('span', null, t), h('b.cifra', null, num(n))))),
     (aqui.minimo > 0 || aqui.maximo > 0) && nivel(aqui),
     mueve() && p.activo && h('div.dos', null,
       h('a.boton.entra', { href: '#/entrada?agregar=' + p.id }, icono('entrada'), 'Entrada'),
-      h('a.boton.sale', { href: '#/salida?agregar=' + p.id }, icono('salida'), 'Salida')),
+      h('a.boton.sale', { href: '#/salida?agregar=' + p.id }, icono('salida'), 'Salida'),
+      traslada() && h('a.boton', { href: '#/traslado?agregar=' + p.id }, icono('traslado'), 'Trasladar'),
+      estado.empresa.puede_ajustar && h('a.boton', { href: `#/productos/${p.id}/ajustar` }, 'Ajustar')),
     h('dl.datos', null,
       p.precio > 0 && dato('Precio con IVA', pesos(p.precio)),
       esAdmin() && dato('Costo promedio', p.costo ? pesos(p.costo) : 'sin costo'),
@@ -39,19 +45,23 @@ export async function producto({ arg }) {
       p.dias !== null && dato('Al ritmo actual', p.dias < 1 ? 'dura menos de 1 día' : `dura ${varios(p.dias, 'día', 'días')}`, p.dias < 3),
       esAdmin() && p.valor > 0 && dato('Vale en total', pesos(p.valor)),
       p.proveedor && mueve() && dato('Proveedor', p.proveedor.nombre)),
-    (otras.length > 0 || aqui.reservado > 0 || aqui.por_llegar > 0 || aqui.vencido > 0) && h('section', null,
+    otras.length > 0 && h('section', null,
       h('h2', null, 'Dónde está'),
       h('div.lista', null, [aqui, ...otras].map((s) => h('div.fila', null,
         h('span.crece', null, h('b', null, s.nombre), ' ', letrero(s.ubicacion),
           h('small', null, [
-            s.reservado > 0 && `${num(s.reservado)} reservadas`, s.por_llegar > 0 && `${num(s.por_llegar)} por llegar`,
-            s.vencido > 0 && `${num(s.vencido)} vencidas`, s.tipo === 'DANADOS' && 'no se vende',
+            s.reservado > 0 && `${num(s.reservado)} en pedidos`, s.por_llegar > 0 && `${num(s.por_llegar)} por llegar`,
+            s.vencido > 0 && `${num(s.vencido)} ${s.vencido === 1 ? 'vencida' : 'vencidas'}`, s.tipo === 'DANADOS' && 'no se vende',
           ].filter(Boolean).join(' · '))),
         h('span.cifra', { class: s.fisico < 0 ? 'rojo' : '' }, num(s.fisico)))))),
+    p.lotes.length > 0 && h('section', null, h('h2', null, 'Lotes'), h('div.lista', null, p.lotes.map((x) => {
+      const vencido = x.vencimiento && x.vencimiento < hoy(), pronto = x.vencimiento && x.vencimiento <= hoy(estado.empresa.dias_aviso), t = nombreLote(x);
+      return h('div.fila', { class: vencido ? 'alerta' : pronto ? 'medio' : 'leve' }, h('span.punto'),
+        h('span.crece', null, h('b', { class: vencido ? 'rojo' : '' }, t[0].toUpperCase() + t.slice(1)), h('small', null, p.stock.find((s) => s.bodega === x.bodega)?.nombre)),
+        h('span.cifra', { class: x.cantidad < 0 ? 'rojo' : '' }, num(x.cantidad)));
+    }))),
     h('section', null, h('div.lista', null,
       h('a.fila', { href: `#/productos/${p.id}/historial` }, h('span.crece', null, 'Historial de movimientos'), icono('sigue')),
-      estado.empresa.puede_ajustar && h('a.fila', { href: `#/productos/${p.id}/ajustar` },
-        h('span.crece', null, 'Ajustar: la cantidad no calza con la real'), icono('sigue')),
       h('div.fila.arriba', null, h('span.crece', null, 'Códigos de barra'),
         h('span.codigos', null, p.codigos.length
           ? p.codigos.map((c) => h('span', null, c.codigo, c.factor !== 1 && h('small', null, ` trae ${num(c.factor)}`)))
@@ -115,6 +125,8 @@ export async function editarProducto({ arg, q }) {
   const ubicacion = h('input', { value: aqui.ubicacion || '', maxLength: 40, autocomplete: 'off', placeholder: 'A-03' });
   const minimo = numero(aqui.minimo || null), maximo = numero(aqui.maximo || null);
 
+  const conLote = h('input', { type: 'checkbox', checked: Boolean(p?.controla_lote) });
+
   const codigos = h('div.codigos-form');
   function filaCodigo(codigo = '', factor = 1) {
     const c = h('input', {
@@ -159,6 +171,7 @@ export async function editarProducto({ arg, q }) {
           proveedor: Number(proveedor.value) || null, codigos: lista,
           ubicacion: ubicacion.value, minimo: minimo.leer(), maximo: maximo.leer(), bodega: estado.bodega.id,
         };
+        if (conLote.isConnected) datos.controla_lote = conLote.checked;
         if (esAdmin()) datos.precio = precio.leer();
         const r = await api(p ? 'PATCH' : 'POST', 'productos' + (p ? '/' + p.id : ''), datos);
         await ciclo();
@@ -173,6 +186,8 @@ export async function editarProducto({ arg, q }) {
     h('button.quieto', { type: 'button', onclick: () => filaCodigo().focus() }, icono('mas1'), 'Agregar otro código'),
     h('small', null, 'Si la caja tiene su propio código, agrégalo y pon cuántas unidades trae.')),
   esAdmin() && campo('Precio de venta, con IVA', precio),
+  (estado.empresa.usa_lotes || p?.controla_lote) && h('label.opcion', null, conLote, h('span', null, 'Tiene vencimiento',
+    h('small', null, 'Al entrar se anota cuándo vence, y sale primero lo que vence primero.'))),
   mas, btn);
 
   return h('div', null,

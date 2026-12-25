@@ -21,10 +21,10 @@ from django.middleware.csrf import get_token
 from django.urls import path
 from django.utils import timezone
 
-from . import conteo, importar, listas, motor, rut
+from . import conteo, importar, listas, motor, pedidos, rut
 from . import validar as v
 from .models import (
-    Bodega, Codigo, Contacto, Documento, Empresa, Movimiento, Producto, ProductoBodega,
+    Bodega, Codigo, Contacto, Documento, Empresa, Linea, Movimiento, Producto, ProductoBodega,
     Registro, Saldo, Usuario,
 )
 from .validar import Aviso
@@ -206,11 +206,13 @@ def _quien(u):
         "usuario": {"id": u.pk, "nombre": u.nombre, "email": u.email, "rol": u.rol,
                     "tiene_pin": bool(u.pin)},
         "empresa": {"nombre": e.nombre, "iva": e.iva, "minutos_bloqueo": e.minutos_bloqueo,
-                    "vende_sin_stock": e.vende_sin_stock,
+                    "vende_sin_stock": e.vende_sin_stock, "usa_pedidos": e.usa_pedidos,
+                    "usa_lotes": e.usa_lotes, "dias_aviso": e.dias_aviso,
                     "puede_ajustar": u.es_admin or (u.rol == BODEGA and e.bodega_ajusta)},
         "bodegas": list(
             Bodega.objects.filter(empresa=e, activa=True, tipo=Bodega.NORMAL).values("id", "nombre")
         ),
+        "danados": Bodega.objects.filter(empresa=e, activa=True, tipo=Bodega.DANADOS).values("id", "nombre").first(),
         "conteos": _conteos_abiertos(u),
     }
 
@@ -343,7 +345,24 @@ def sincronizar(request, datos):
     if u.rol != CONSULTA and datos.get("contactos"):
         r["contactos"] = list(Contacto.objects.filter(empresa_id=u.empresa_id, activo=True)
                               .values("id", "nombre", "es_proveedor", "es_cliente")[:2000])
+    if u.rol != CONSULTA and (completo or version != desde):  # quem mexe num pendente sobe a versão
+        r["pendientes"] = _pendientes(u)
     return r
+
+
+def _pendientes(u):
+    """Pedidos e compras em aberto, com o necessário para preparar ou receber sem sinal."""
+    docs = Documento.objects.filter(
+        empresa_id=u.empresa_id, estado=Documento.PENDIENTE, tipo__in=[Documento.SALIDA, Documento.ENTRADA],
+    ).select_related("contacto", "creado_por").prefetch_related("lineas").order_by("entrega", "id")[:500]
+    return [{
+        "id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero, "bodega": d.bodega_id,
+        "contacto": d.contacto_id, "nombre": d.contacto.nombre if d.contacto else "", "entrega": d.entrega,
+        "externo": d.externo, "nota": d.nota, "fecha": d.fecha, "quien": d.creado_por.nombre,
+        "se_anula": u.es_admin or d.creado_por_id == u.pk,
+        "lineas": [_ver_costo(u, {"producto": x.producto_id, "pedida": x.pedida, "precio": x.precio, "costo": x.costo})
+                   for x in d.lineas.all()],
+    } for d in docs]
 
 
 # ---------------------------------------------------------------- inicio
@@ -366,8 +385,7 @@ def inicio(request, datos):
     r = listas.pendientes(b.empresa_id, b.pk)
     r["ultimos"], r["conteos"] = [], _conteos_abiertos(request.user)
     if request.user.rol != CONSULTA:
-        docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION").exclude(
-            tipo=Documento.CONTEO, estado__in=[Documento.PENDIENTE, Documento.ANULADO])
+        docs = Documento.objects.filter(empresa_id=b.empresa_id, cerrado__isnull=False).exclude(motivo="ANULACION")
         r["ultimos"] = [_fila_doc(d, request.user) for d in _para_lista(docs)[:5]]
     return r
 
@@ -405,7 +423,8 @@ def _ficha(request, p):
         "valor": round(sum(s["fisico"] for s in stock) * p.costo),
         "proveedor": {"id": p.proveedor.pk, "nombre": p.proveedor.nombre} if p.proveedor else None,
         "codigos": list(p.codigos.values("codigo", "factor")),
-        "stock": stock, "total": total,
+        "stock": stock, "total": total, "controla_lote": p.controla_lote,
+        "lotes": listas.lotes(e.pk, producto=p.pk) if p.controla_lote else [],
         "dias": int(total["disponible"] / (salida30 / 30))
         if salida30 > 0 and total["disponible"] > 0 else None,
     }
@@ -444,7 +463,7 @@ def ver_codigo(request, datos, codigo):
     return _ver_costo(request.user, {
         "id": p.pk, "nombre": p.nombre, "sku": p.sku, "unidad": p.unidad, "precio": p.precio,
         "activo": p.activo, "costo": p.costo, "disponible": s["disponible"],
-        "ubicacion": s["ubicacion"], "factor": c.factor if c else 1,
+        "ubicacion": s["ubicacion"], "factor": c.factor if c else 1, "controla_lote": p.controla_lote,
     })
 
 
@@ -465,6 +484,13 @@ def _datos_producto(request, datos, p=None):
             _mio(Contacto, request, v.entero(datos["proveedor"], "el proveedor"), "Ese proveedor")
             if datos["proveedor"] else None
         )
+    if "controla_lote" in datos:
+        c["controla_lote"] = v.si_no(datos["controla_lote"], "vencimiento")
+        if c["controla_lote"] and not (p and p.controla_lote) and not request.user.empresa.usa_lotes:
+            raise Aviso("Primero activa los lotes y vencimientos en las opciones de la empresa.", 409)
+        if p and p.controla_lote and not c["controla_lote"]:
+            if Saldo.objects.filter(producto=p).exclude(lote="").exclude(cantidad=0).exists():
+                raise Aviso("Todavía hay lotes en stock. Se perderían sus fechas.", 409)
     if "sku" in datos and (datos["sku"] or p):
         c["sku"] = v.texto(datos["sku"], "el SKU", 40, obligatorio=True)
         otro = Producto.objects.filter(empresa_id=request.user.empresa_id, sku__iexact=c["sku"])
@@ -556,6 +582,9 @@ def cambiar_producto(request, datos, pk):
             hay = Saldo.objects.filter(producto=p).exclude(cantidad=0).exists()
             if p.activo and not cambios["activo"] and hay:
                 raise Aviso("Todavía hay stock. Déjalo en cero antes de desactivarlo.", 409)
+            espera = Linea.objects.filter(producto=p, documento__estado=Documento.PENDIENTE).select_related("documento").first()
+            if p.activo and not cambios["activo"] and espera:
+                raise Aviso(f"Todavía está en {motor.titulo(espera.documento)}.", 409)
         if cambios.get("unidad") == "UN" and p.unidad != "UN":
             if any(s.cantidad % 1 for s in Saldo.objects.filter(producto=p)):
                 raise Aviso("Hay stock con decimales. Ajústalo antes de pasar a unidades.", 409)
@@ -578,14 +607,15 @@ def ver_categorias(request, datos):
 
 
 def _para_lista(docs):
-    return docs.select_related("bodega", "contacto", "creado_por").prefetch_related("lineas__producto")
+    return docs.select_related("bodega", "destino", "contacto", "creado_por", "cerrado_por").prefetch_related(
+        "lineas__producto")
 
 
 def _fila_doc(d, usuario):
     lineas = list(d.lineas.all())
-    signo = {"ENTRADA": 1, "SALIDA": -1}.get(d.tipo)
+    signo = {"ENTRADA": 1, "SALIDA": -1, "TRASLADO": 1}.get(d.tipo)
     if signo:
-        cantidad = signo * sum(x.hecha for x in lineas)
+        cantidad = signo * sum(x.hecha + x.danada if d.cerrado else x.pedida for x in lineas)
     elif d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         cantidad = None
     else:
@@ -593,9 +623,10 @@ def _fila_doc(d, usuario):
     return {
         "id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero, "estado": d.estado,
         "fecha": d.fecha, "bodega": d.bodega.nombre, "externo": d.externo, "revisar": d.revisar,
-        "contacto": d.contacto.nombre if d.contacto else None, "quien": d.creado_por.nombre,
-        "cantidad": cantidad, "productos": len(lineas),
-        "resumen": lineas[0].producto.nombre if len(lineas) == 1 else None,
+        "destino": d.destino.nombre if d.destino else None, "entrega": d.entrega, "cerrado": d.cerrado,
+        "contacto": d.contacto.nombre if d.contacto else None, "quien": (d.cerrado_por or d.creado_por).nombre,
+        "cantidad": cantidad, "productos": len({x.producto_id for x in lineas}),
+        "resumen": lineas[0].producto.nombre if len({x.producto_id for x in lineas}) == 1 else None,
         "diferencias": sum(conteo.contado(x) != x.sistema for x in lineas)
         if d.tipo == Documento.CONTEO and d.estado == Documento.CERRADO else None,
     }
@@ -606,7 +637,7 @@ def ver_documentos(request, datos):
     docs = Documento.objects.filter(empresa_id=request.user.empresa_id)
     if datos.get("filtro") == "revisar":
         docs = docs.filter(revisar=True)
-    if datos.get("tipo") in ("ENTRADA", "SALIDA", "AJUSTE", "CONTEO"):
+    if datos.get("tipo") in ("ENTRADA", "SALIDA", "TRASLADO", "AJUSTE", "CONTEO"):
         docs = docs.filter(tipo=datos["tipo"])
     q = v.texto(datos.get("q"), "la búsqueda", 60)
     if q:
@@ -621,33 +652,45 @@ def ver_documentos(request, datos):
 
 def _documento(request, d):
     u = request.user
-    d = Documento.objects.select_related("bodega", "contacto", "creado_por", "origen").get(pk=d.pk)
+    d = Documento.objects.select_related(
+        "bodega", "destino", "contacto", "creado_por", "cerrado_por", "origen").get(pk=d.pk)
     r = _fila_doc(d, u)
     devuelto = dict(
         Movimiento.objects.filter(documento__origen=d, documento__motivo="DEVOLUCION",
                                   documento__estado=Documento.CERRADO)
         .values_list("producto").annotate(n=Sum("cantidad"))
     )
-    lineas = []
-    for x in d.lineas.select_related("producto"):
+    salio = {}  # de que lotes saiu cada produto, quando foi o app que escolheu
+    if d.tipo in (Documento.SALIDA, Documento.TRASLADO):
+        for m in d.movimientos.filter(bodega_id=d.bodega_id).exclude(lote=""):
+            salio.setdefault(m.producto_id, {})[m.lote] = {
+                "lote": m.lote, "vencimiento": m.vencimiento, "cantidad": -m.cantidad}
+    filas = list(d.lineas.select_related("producto"))
+    for x in filas:
+        if x.lote:
+            salio.get(x.producto_id, {}).pop(x.lote, None)
+    lineas, hecho = [], {}
+    for x in filas:
+        hecho[x.producto_id] = hecho.get(x.producto_id, 0) + x.hecha
         lineas.append(_ver_costo(u, {
             "producto": x.producto_id, "nombre": x.producto.nombre, "sku": x.producto.sku,
             "unidad": x.producto.unidad, "lote": x.lote, "vencimiento": x.vencimiento,
             "hecha": conteo.contado(x), "sistema": x.sistema, "precio": x.precio, "costo": x.costo,
-            "devuelto": devuelto.get(x.producto_id, 0),
+            "devuelto": devuelto.get(x.producto_id, 0), "pedida": x.pedida, "danada": x.danada,
+            "lotes": list(salio.get(x.producto_id, {}).values()) if not x.lote else [],
         }))
-    total = sum(round(x.hecha * x.precio) for x in d.lineas.all())
+    total = sum(round((x.hecha if d.cerrado else x.pedida) * x.precio) for x in filas)
     neto = round(total / (1 + u.empresa.iva / 100))
     r.update(
-        nota=d.nota, lineas=lineas, uid=str(d.uid),
+        nota=d.nota, lineas=lineas, uid=str(d.uid), contacto_id=d.contacto_id, bodega_id=d.bodega_id,
         origen=_enlace(d.origen), derivados=[_enlace(x) for x in d.derivados.order_by("id")],
         total=total if d.motivo == "VENTA" else None, neto=neto, impuesto=total - neto,
         se_anula=_se_anula(u, d),
         se_devuelve=d.estado == Documento.CERRADO and d.motivo in ("VENTA", "CONSUMO")
-        and any(x["devuelto"] < x["hecha"] for x in lineas),
+        and any(devuelto.get(p, 0) < n for p, n in hecho.items()),
     )
     if u.es_admin and d.tipo == Documento.ENTRADA:
-        r["neto_compra"] = round(sum(x.hecha * x.costo for x in d.lineas.all()))
+        r["neto_compra"] = round(sum((x.hecha + x.danada if d.cerrado else x.pedida) * x.costo for x in filas))
     return r
 
 
@@ -655,13 +698,13 @@ def _se_anula(u, d):
     if d.estado != Documento.CERRADO or d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         return False
     return u.es_admin or (
-        d.creado_por_id == u.pk and timezone.localdate(d.cerrado) == timezone.localdate()
+        d.cerrado_por_id == u.pk and timezone.localdate(d.cerrado) == timezone.localdate()
     )
 
 
 def _enlace(d):
     return d and {"id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero,
-                  "estado": d.estado}
+                  "estado": d.estado, "cerrado": d.cerrado}
 
 
 @solo(ADMIN, BODEGA)
@@ -675,14 +718,23 @@ def crear_documento(request, datos):
     return _documento(request, d), 201 if nuevo else 200
 
 
-@solo(ADMIN)
+@solo(ADMIN, BODEGA)
 def cambiar_documento(request, datos, pk):
-    """Documento fechado não se edita. Só se dá baixa na revisão."""
+    """Só o pendente se edita. No fechado, o administrador dá baixa na revisão."""
     d = _mio(Documento, request, pk, "Ese documento")
-    if datos.get("revisar") is not False:
+    if "revisar" not in datos:
+        return _documento(request, pedidos.cambiar(request.user, pk, datos))
+    if not request.user.es_admin:
+        raise Aviso("No tienes permiso para hacer esto.", 403)
+    if datos["revisar"] is not False:
         raise Aviso("Un documento cerrado no se edita. Anúlalo y haz otro.", 409)
     _cambiar(request, d, {"revisar": False})
     return _documento(request, d)
+
+
+@solo(ADMIN, BODEGA)
+def cerrar_pendiente(request, datos, pk):
+    return _documento(request, pedidos.cerrar(request.user, pk, datos))
 
 
 @solo(ADMIN, BODEGA)
@@ -727,7 +779,7 @@ def _conteo_con_lineas(request, d):
     return {**_conteo(d), "puede_cerrar": conteo.puede_cerrar(request.user),
             "se_descarta": request.user.es_admin or d.creado_por_id == request.user.pk,
             "lineas": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad,
-                        "cantidad": conteo.contado(x), "segunda": x.segunda is not None,
+                        "lote": x.lote, "vencimiento": x.vencimiento, "cantidad": conteo.contado(x), "segunda": x.segunda is not None,
                         "quien": x.contado_por.nombre, "contado_en": x.contado_en}
                        for x in d.lineas.select_related("producto", "contado_por").order_by("-contado_en")]}
 
@@ -749,18 +801,20 @@ def revisar_conteo(request, datos, pk):
     d = conteo.buscar(u, pk)
     filas = conteo.diferencias(u.empresa, d)
     r = {**_conteo(d), "puede_cerrar": conteo.puede_cerrar(u),
-         "recontar": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad}
+         "recontar": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad,
+                       "lote": x.lote, "vencimiento": x.vencimiento}
                       for x, _, _, otra in filas if otra]}
     if not r["puede_cerrar"]:
         return r
     faltan = listas.no_contados(d)
     r.update(
         tolerancia=u.empresa.tolerancia_conteo, cuadran=sum(not dif for _, _, dif, _ in filas),
-        vistas={x.producto_id: dif for x, _, dif, _ in filas},
-        diferencias=[{"producto": x.producto_id, "nombre": x.producto.nombre, "sistema": s,
+        vistas={conteo.clave(x.producto_id, x.lote): dif for x, _, dif, _ in filas},
+        diferencias=[{"producto": x.producto_id, "nombre": x.producto.nombre, "lote": x.lote, "sistema": s,
                       "contado": conteo.contado(x), "diferencia": dif, "recontar": otra,
                       "quien": x.contado_por.nombre} for x, s, dif, otra in filas if dif],
-        no_contados=len(faltan), ejemplos=[f["nombre"] for f in faltan[:200]],
+        no_contados=len(faltan), ejemplos=[
+            f["nombre"] + (f" (lote {f['lote']})" if f["lote"] else "") for f in faltan[:200]],
     )
     if u.es_admin:
         r["valor"] = round(sum(dif * x.producto.costo for x, _, dif, _ in filas))
@@ -902,6 +956,8 @@ def cambiar_bodega(request, datos, pk):
                 raise Aviso("Esta bodega la usa el sistema para lo que llega dañado.")
             if Saldo.objects.filter(bodega=b).exclude(cantidad=0).exists():
                 raise Aviso("Todavía hay stock en esta bodega.", 409)
+            if Documento.objects.filter(bodega=b, estado=Documento.PENDIENTE).exists():
+                raise Aviso("Todavía hay pedidos, compras o un conteo pendiente en esta bodega.", 409)
             otras = Bodega.objects.filter(empresa_id=b.empresa_id, activa=True, tipo=Bodega.NORMAL)
             if not otras.exclude(pk=b.pk).exists():
                 raise Aviso("Necesitas al menos una bodega activa.")
@@ -961,7 +1017,7 @@ def cambiar_usuario(request, datos, pk):
 
 
 CAMPOS_EMPRESA = ("nombre", "rut", "giro", "direccion", "comuna", "vende_sin_stock",
-                  "bodega_ajusta", "tolerancia_conteo", "minutos_bloqueo")
+                  "bodega_ajusta", "tolerancia_conteo", "minutos_bloqueo", "usa_pedidos", "usa_lotes", "dias_aviso")
 
 
 @solo(ADMIN)
@@ -979,16 +1035,27 @@ def cambiar_empresa(request, datos):
     for campo in ("giro", "direccion", "comuna"):
         if campo in datos:
             c[campo] = v.texto(datos[campo], campo)
-    for campo in ("vende_sin_stock", "bodega_ajusta"):
+    for campo in ("vende_sin_stock", "bodega_ajusta", "usa_pedidos", "usa_lotes"):
         if campo in datos:
             c[campo] = v.si_no(datos[campo], campo)
+    e = request.user.empresa
+    # Apagar uma opção não pode esconder o que ainda está em uso.
+    if c.get("usa_pedidos") is False and Documento.objects.filter(
+            empresa=e, tipo=Documento.SALIDA, estado=Documento.PENDIENTE).exists():
+        raise Aviso("Todavía hay pedidos pendientes. Entrégalos o anúlalos antes de apagar los pedidos.", 409)
+    if c.get("usa_lotes") is False and Producto.objects.filter(empresa=e, controla_lote=True).exists():
+        raise Aviso("Todavía hay productos con vencimiento. Quítaselo antes de apagar los lotes.", 409)
+    if "dias_aviso" in datos:
+        c["dias_aviso"] = v.entero(datos["dias_aviso"], "los días de aviso")
+        if not 1 <= c["dias_aviso"] <= 365:
+            raise Aviso("El aviso puede ser de 1 a 365 días.")
     if "tolerancia_conteo" in datos:
         c["tolerancia_conteo"] = v.numero(datos["tolerancia_conteo"] or 0, "la tolerancia")
     if "minutos_bloqueo" in datos:
         c["minutos_bloqueo"] = v.entero(datos["minutos_bloqueo"], "los minutos")
         if c["minutos_bloqueo"] > 1440:
             raise Aviso("El bloqueo puede ser de hasta 1.440 minutos.")
-    _cambiar(request, request.user.empresa, c)
+    _cambiar(request, e, c)
     return ver_empresa(request, datos)
 
 
@@ -1048,6 +1115,7 @@ urlpatterns = [
     path("api/codigo/<path:codigo>", ruta(GET=ver_codigo)),
     path("api/documentos", ruta(GET=ver_documentos, POST=crear_documento)),
     path("api/documentos/<int:pk>", ruta(GET=ver_documento, PATCH=cambiar_documento)),
+    path("api/documentos/<int:pk>/cerrar", ruta(POST=cerrar_pendiente)),
     path("api/documentos/<int:pk>/anular", ruta(POST=anular_documento)),
     path("api/documentos/<int:pk>/devolver", ruta(POST=devolver_documento)),
     path("api/sync", ruta(GET=sincronizar)),

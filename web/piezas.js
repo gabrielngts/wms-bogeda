@@ -1,8 +1,9 @@
 // Peças comuns: criar elementos, falar com o servidor, formatar e avisar.
 
-export const estado = { usuario: null, empresa: null, bodegas: [], bodega: null, conteos: [] };
+export const estado = { usuario: null, empresa: null, bodegas: [], bodega: null, danados: null, conteos: [] };
 export const esAdmin = () => estado.usuario?.rol === 'ADMIN';
 export const mueve = () => estado.usuario?.rol !== 'CONSULTA';
+export const traslada = () => mueve() && estado.bodegas.length > 1;
 
 // ------------------------------------------------------------ elementos
 
@@ -29,6 +30,7 @@ const TRAZOS = {
   mas: 'M4 7h16M4 12h16M4 17h16',
   entrada: 'M12 3v11M7 10l5 5 5-5M4 16v5h16v-5',
   salida: 'M12 15V4M7 8l5-5 5 5M4 16v5h16v-5',
+  traslado: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4',
   buscar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16.5 16.5 21 21',
   volver: 'M15 5l-7 7 7 7',
   sigue: 'M9 5l7 7-7 7',
@@ -151,17 +153,35 @@ export function dia(iso) {
   if (k === clave(new Date(Date.now() - 864e5))) return 'Ayer';
   return (k.slice(0, 4) === hoy.slice(0, 4) ? fDia : fDiaAno).format(d);
 }
+/** O dia de hoje no Chile, ou `mas` dias depois, como «2027-03-24». Datas assim se comparam como texto. */
+export const hoy = (mas = 0) => clave(new Date(Date.now() + mas * 864e5));
+/** O caractere invisível depois do hífen evita que a data se parta em duas linhas. */
+export const fecha = (d) => d.split('-').reverse().join('-\u2060');
+/** Para um dia combinado: «hoy», «mañana», «24 de marzo». */
+export function plazo(d) {
+  if (d === hoy()) return 'hoy';
+  if (d === hoy(1)) return 'mañana';
+  return (d.slice(0, 4) === hoy().slice(0, 4) ? fDia : fDiaAno).format(new Date(d + 'T15:00:00Z'));
+}
+/** «lote A · vence 24-03-2027». O lote que só tem data se chama pela data. */
+export const soloFecha = (lote) => /^V\d{4}-\d\d-\d\d$/.test(lote);
+export const nombreLote = (x) => (!x.lote ? 'sin lote' : [
+  !soloFecha(x.lote) && `lote ${x.lote}`, x.vencimiento && `${x.vencimiento < hoy() ? 'venció' : 'vence'} ${fecha(x.vencimiento)}`].filter(Boolean).join(' · '));
+/** «4 del lote A · 2 del lote B» */
+export const deLotes = (lotes) => lotes.map((x) => `${num(x.cantidad)} ${!x.lote ? 'sin lote' : soloFecha(x.lote) ? `del que vence ${fecha(x.lote.slice(1))}` : `del lote ${x.lote}`}`).join(' · ');
 export const cuando = (iso) => (dia(iso) === 'Hoy' ? hora(iso) : `${dia(iso)}, ${hora(iso)}`);
 
-export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
+export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', TRASLADO: 'Traslado', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
 export const MOTIVO = {
   COMPRA: 'Compra', SALDO_INICIAL: 'Stock inicial', DEVOLUCION: 'Devolución de cliente',
   VENTA: 'Venta', CONSUMO: 'Consumo interno', MERMA: 'Merma', DEV_PROVEEDOR: 'Devolución a proveedor',
   ROTO: 'Se rompió o venció', PERDIDA: 'Se perdió o robaron', ERROR: 'Error al registrar',
-  OTRO: 'Otro motivo', ANULACION: 'Anulación', CONTEO: 'Diferencia de conteo',
+  OTRO: 'Otro motivo', ANULACION: 'Anulación', CONTEO: 'Diferencia de conteo', TRASLADO: 'Entre bodegas',
   TODO: 'Toda la bodega', CATEGORIA: 'Categoría', PASILLO: 'Pasillo',
 };
-export const tituloDoc = (d) => `${TIPO[d.tipo]} ${num(d.numero)}`;
+/** Um pedido só vira salida quando sai. */
+const ESPERA = { SALIDA: 'Pedido', ENTRADA: 'Compra' };
+export const tituloDoc = (d) => `${(d.cerrado === null && ESPERA[d.tipo]) || TIPO[d.tipo]} ${num(d.numero)}`;
 
 // ------------------------------------------------------------ avisos e diálogos
 

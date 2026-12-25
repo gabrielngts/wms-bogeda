@@ -1,10 +1,10 @@
 // O que o aparelho guarda para trabalhar sem sinal: catálogo com saldos, fila do que falta subir e contagens.
 // Uma base por usuário. Tudo fica também na memória, por isso ler um código não espera a internet.
-import { api, avisar, estado, Falla, red, varios } from './piezas.js';
+import { api, avisar, estado, Falla, hoy, red, varios } from './piezas.js';
 
 const VACIO = () => ({
   listo: false, productos: new Map(), codigos: new Map(), skus: new Map(), contactos: [],
-  version: 0, hora: 0, desfase: 0, rol: '', pin: null, cola: [], conteos: new Map(),
+  version: 0, hora: 0, desfase: 0, rol: '', pin: null, cola: [], conteos: new Map(), pendientes: [],
 });
 export const local = { ...VACIO(), guarda: false, alCambiar: () => {} };
 
@@ -84,7 +84,8 @@ export function olvidarLocal() {
 }
 const guardarDatos = (t) => t.objectStore('datos').put({
   version: local.version, hora: local.hora, desfase: local.desfase, rol: local.rol, contactos: local.contactos, pin: local.pin,
-  yo: { usuario: estado.usuario, empresa: estado.empresa, bodegas: estado.bodegas, conteos: estado.conteos },
+  pendientes: local.pendientes,
+  yo: { usuario: estado.usuario, empresa: estado.empresa, bodegas: estado.bodegas, danados: estado.danados, conteos: estado.conteos },
 }, 'todo');
 
 /** A hora do servidor, ainda que o relógio do aparelho esteja errado. */
@@ -115,6 +116,7 @@ async function sincronizar(contactos) {
   if (r.completo) local.productos.clear();
   indice(r.productos);
   if (r.contactos) local.contactos = r.contactos;
+  if (r.pendientes) local.pendientes = r.pendientes;
   Object.assign(local, {
     listo: true, version: r.version, rol: r.yo.usuario.rol, hora: Date.now(),
     desfase: Math.round(r.ahora * 1000 - (t0 + Date.now()) / 2),
@@ -127,43 +129,109 @@ async function sincronizar(contactos) {
   });
 }
 
-const deltas = new Map(); // o que está na fila já conta no saldo que se mostra
+const red3 = (n) => Math.round(n * 1000) / 1000;
+const deltas = new Map(); // o que está na fila já conta no que se mostra: «produto-bodega» -> { f, r, l, lotes }
+
+/** O que um movimento da fila muda: [produto, bodega, físico, reservado, por chegar, lote, vencimento]. */
+function efectoDe(d, pend) {
+  const r = [], pon = (...x) => r.push(x), malos = estado.danados?.id, espera = pend ? d.resto === 'pendiente' : d.pendiente;
+  const hecho = new Map();
+  for (const l of d.lineas) {
+    hecho.set(l.producto, (hecho.get(l.producto) || 0) + l.cantidad);
+    if (d.pendiente) { pon(l.producto, d.bodega, 0, d.tipo === 'SALIDA' ? l.cantidad : 0, d.tipo === 'ENTRADA' ? l.cantidad : 0); continue; }
+    if (d.tipo === 'ENTRADA') {
+      const vencido = d.motivo === 'COMPRA' && l.vencimiento && l.vencimiento < hoy(), malas = vencido ? l.cantidad : l.danada || 0;
+      const lote = l.lote || (l.vencimiento ? `V${l.vencimiento}` : '');
+      pon(l.producto, d.bodega, l.cantidad - malas, 0, 0, lote, l.vencimiento);
+      if (malas) pon(l.producto, malos, malas, 0, 0, lote, l.vencimiento);
+      continue;
+    }
+    const van = l.lote ? [{ lote: l.lote, cantidad: l.cantidad }] : repartir(l.producto, d.bodega, l.cantidad, saleVencido(d));
+    for (const x of van) {
+      pon(l.producto, d.bodega, -x.cantidad, 0, 0, x.lote, x.vencimiento);
+      if (d.destino) pon(l.producto, d.destino, x.cantidad, 0, 0, x.lote, x.vencimiento);
+    }
+  }
+  for (const l of pend?.lineas || []) {
+    const queda = espera ? Math.max(0, l.pedida - (hecho.get(l.producto) || 0)) : 0;
+    pon(l.producto, d.bodega, 0, d.tipo === 'SALIDA' ? queda - l.pedida : 0, d.tipo === 'ENTRADA' ? queda - l.pedida : 0);
+  }
+  return r;
+}
+/** O que se joga fora, se devolve ao fornecedor ou vai para «Dañados» pode estar vencido. */
+export const saleVencido = (d) => ['MERMA', 'DEV_PROVEEDOR'].includes(d.motivo) || [d.bodega, d.destino].includes(estado.danados?.id);
+
 function contarCola() {
   deltas.clear();
   for (const x of local.cola) {
     if (x.estado !== 'espera') continue;
-    for (const l of x.datos.lineas) {
-      const k = `${l.producto}-${x.datos.bodega}`;
-      deltas.set(k, (deltas.get(k) || 0) + (x.datos.tipo === 'ENTRADA' ? l.cantidad : -l.cantidad));
+    x.efecto ||= efectoDe(x.datos);
+    for (const [p, b, f, r, l, lote, vencimiento] of x.efecto) {
+      const k = `${p}-${b}`, d = deltas.get(k) || { f: 0, r: 0, l: 0, lotes: new Map() };
+      d.f += f; d.r += r; d.l += l;
+      if (f) d.lotes.set(lote || '', { vencimiento, cantidad: (d.lotes.get(lote || '')?.cantidad || 0) + f });
+      deltas.set(k, d);
     }
   }
 }
-function lugar(p, bodega) {
-  const [fisico, disponible, ubicacion, minimo, maximo] = p.stock[bodega] || [0, 0, '', 0, 0];
-  const d = deltas.get(`${p.id}-${bodega}`) || 0, red3 = (n) => Math.round(n * 1000) / 1000;
-  return { fisico: red3(fisico + d), disponible: red3(disponible + d), ubicacion, minimo, maximo };
+/** Lotes de um produto numa bodega, o que vence primeiro na frente. */
+export function lotesDe(id, bodega) {
+  const p = local.productos.get(id);
+  if (!p?.controla_lote) return [];
+  const r = new Map((p.lotes?.[bodega] || []).map(([lote, vencimiento, cantidad]) => [lote, { lote, vencimiento, cantidad }]));
+  for (const [lote, d] of deltas.get(`${id}-${bodega}`)?.lotes || []) {
+    const x = r.get(lote) || { lote, vencimiento: d.vencimiento || null, cantidad: 0 };
+    r.set(lote, { ...x, cantidad: red3(x.cantidad + d.cantidad) });
+  }
+  return [...r.values()].filter((x) => x.cantidad)
+    .sort((a, b) => ((a.vencimiento || '9') + a.lote < (b.vencimiento || '9') + b.lote ? -1 : 1));
 }
-/** O produto como as telas esperam, com o saldo da bodega atual. */
-function vista(p, factor = 1) {
-  const s = lugar(p, estado.bodega.id);
+/** De que lotes sairiam `n`, do mesmo jeito que o servidor decide. O que não alcança fica sem lote. */
+export function repartir(id, bodega, n, conVencidos = false) {
+  const r = [];
+  for (const x of lotesDe(id, bodega)) {
+    if (!conVencidos && x.vencimiento && x.vencimiento < hoy()) continue;
+    const toma = Math.min(x.cantidad, n);
+    if (toma > 0) { r.push({ ...x, cantidad: toma }); n = red3(n - toma); }
+  }
+  return n > 0 ? [...r, { lote: '', vencimiento: null, cantidad: n }] : r;
+}
+function lugar(p, bodega) {
+  const [fisico = 0, disponible = 0, ubicacion = '', minimo = 0, maximo = 0, por_llegar = 0, reservado = 0] = p.stock[bodega] || [];
+  const d = deltas.get(`${p.id}-${bodega}`) || { f: 0, r: 0, l: 0 };
+  const r = {
+    fisico: red3(fisico + d.f), reservado: red3(reservado + d.r), por_llegar: red3(por_llegar + d.l), vencido: 0,
+    disponible: red3(disponible + d.f - d.r), ubicacion, minimo, maximo, vence: null,
+  };
+  if (!p.controla_lote) return r;
+  // Com lote, o que vence esta noite deixa de estar disponível amanhã, mesmo que ninguém mexa nele.
+  const dia = hoy(), aviso = hoy(estado.empresa.dias_aviso), con = lotesDe(p.id, bodega).filter((x) => x.vencimiento && x.cantidad > 0);
+  r.vencido = con.reduce((n, x) => n + (x.vencimiento < dia ? x.cantidad : 0), 0);
+  r.disponible = red3(r.fisico - r.reservado - r.vencido);
+  r.vence = con.find((x) => x.vencimiento <= aviso)?.vencimiento || null;
+  return r;
+}
+/** O produto como as telas esperam, com o saldo de uma bodega. */
+function vista(p, factor = 1, bodega = estado.bodega.id) {
+  const s = lugar(p, bodega);
   let otras = 0;
-  for (const b of estado.bodegas) if (b.id !== estado.bodega.id) otras += lugar(p, b.id).disponible;
+  for (const b of estado.bodegas) if (b.id !== bodega) otras += lugar(p, b.id).disponible;
   return {
     id: p.id, nombre: p.nombre, sku: p.sku, categoria: p.categoria, unidad: p.unidad, precio: p.precio, costo: p.costo,
-    activo: p.activo, factor, disponible: s.disponible, ubicacion: s.ubicacion, minimo: s.minimo, en_otras: otras,
-    bajo: s.minimo > 0 && s.disponible <= s.minimo,
+    activo: p.activo, controla_lote: Boolean(p.controla_lote), factor, disponible: s.disponible, fisico: s.fisico, ubicacion: s.ubicacion, minimo: s.minimo,
+    en_otras: otras, vence: s.vence, bajo: s.minimo > 0 && s.disponible + s.por_llegar <= s.minimo,
   };
 }
-export const deAqui = (id) => { const p = local.productos.get(id); return p ? vista(p) : null; };
+export const deAqui = (id, bodega) => { const p = local.productos.get(id); return p ? vista(p, 1, bodega) : null; };
 
 /** UPC de 12 e EAN de 13 com zero na frente são o mesmo código: cada leitor entrega de um jeito. */
-export function porCodigo(codigo) {
+export function porCodigo(codigo, bodega) {
   const c = local.codigos.get(codigo)
     || (/^\d{12}$/.test(codigo) && local.codigos.get('0' + codigo))
     || (/^0\d{12}$/.test(codigo) && local.codigos.get(codigo.slice(1)));
-  if (c) return vista(c[0], c[1]);
+  if (c) return vista(c[0], c[1], bodega);
   const p = local.skus.get(codigo.toLowerCase());
-  return p ? vista(p) : null;
+  return p ? vista(p, 1, bodega) : null;
 }
 /**
  * Leitor físico apontado para o campo de quantidade: 7.800.001.000.019 unidades não existem.
@@ -178,7 +246,7 @@ export function separarCodigo(texto) {
   }
   return { cantidad: null, codigo: t };
 }
-export function buscarAqui(q, filtro = '', pagina = 0, porPagina = 50) {
+export function buscarAqui(q, filtro = '', pagina = 0, porPagina = 50, bodega = estado.bodega.id) {
   const palabras = llano(q).split(/\s+/).filter(Boolean), exacto = q && porCodigo(q);
   let filas = [];
   for (const p of local.productos.values()) {
@@ -187,11 +255,12 @@ export function buscarAqui(q, filtro = '', pagina = 0, porPagina = 50) {
     filas.push(p);
   }
   filas.sort((a, b) => (a.busca < b.busca ? -1 : 1));
-  if (filtro === 'bajo' || filtro === 'sin') {
-    filas = filas.map((p) => vista(p)).filter((p) => (filtro === 'bajo' ? p.bajo : p.disponible <= 0));
+  if (['bajo', 'sin', 'vence'].includes(filtro)) {
+    filas = filas.map((p) => vista(p, 1, bodega)).filter((p) => (filtro === 'bajo' ? p.bajo : filtro === 'vence' ? p.vence : p.disponible <= 0));
+    if (filtro === 'vence') filas.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
   }
   const hoja = filas.slice(pagina * porPagina, (pagina + 1) * porPagina);
-  return { filas: hoja.map((p) => (p.stock ? vista(p) : p)), hay_mas: filas.length > (pagina + 1) * porPagina };
+  return { filas: hoja.map((p) => (p.stock ? vista(p, 1, bodega) : p)), hay_mas: filas.length > (pagina + 1) * porPagina };
 }
 export function fichaDeAqui(id) {
   const p = local.productos.get(Number(id));
@@ -200,8 +269,9 @@ export function fichaDeAqui(id) {
   return {
     ...p, codigos: p.codigos.map(([codigo, factor]) => ({ codigo, factor })), proveedor: c || null,
     margen: null, dias: null, valor: 0,
-    stock: estado.bodegas.map((b) => ({
-      bodega: b.id, nombre: b.nombre, tipo: 'NORMAL', reservado: 0, por_llegar: 0, vencido: 0, ...lugar(p, b.id) })),
+    stock: [...estado.bodegas, ...(estado.danados ? [estado.danados] : [])].map((b) => ({
+      bodega: b.id, nombre: b.nombre, tipo: b === estado.danados ? 'DANADOS' : 'NORMAL', ...lugar(p, b.id) })),
+    lotes: [...estado.bodegas, ...(estado.danados ? [estado.danados] : [])].flatMap((b) => lotesDe(p.id, b.id).map((x) => ({ bodega: b.id, ...x }))),
   };
 }
 export const categoriasDeAqui = () =>
@@ -222,10 +292,14 @@ export async function conRespaldo(pedir, aqui) {
 
 // ------------------------------------------------------------ fila de documentos
 
-/** `borrador` volta para a tela se o servidor recusar e for preciso corrigir. */
-export async function encolar(datos, borrador, texto) {
+/**
+ * `borrador` volta para a tela se o servidor recusar e for preciso corrigir.
+ * `pend`: o pedido ou a compra que este movimento fecha.
+ */
+export async function encolar(datos, borrador, texto, pend) {
   if (!local.guarda) throw new Falla('No hay señal y este navegador no puede guardar datos. No cierres la página y prueba de nuevo.', 0);
-  const x = { datos: { ...datos, sin_senal: true, fecha: datos.fecha || ahora() }, borrador, texto, estado: 'espera' };
+  const x = { datos: { ...datos, sin_senal: true, fecha: datos.fecha || ahora() }, borrador, texto, estado: 'espera', efecto: efectoDe(datos, pend) };
+  if (pend) Object.assign(x, { cierra: pend.id, numero: pend.numero });
   try {
     x.n = await tocar(['cola'], 'readwrite', (t) => t.objectStore('cola').add(x));
   } catch {
@@ -251,6 +325,10 @@ export async function reintentar(x, cambios = {}) {
   local.alCambiar();
   return ciclo();
 }
+/** Pedidos e compras em aberto. O que este aparelho já fechou e ainda não subiu não aparece. */
+export const pendientes = (tipo, bodega) => local.pendientes.filter((d) =>
+  (!tipo || d.tipo === tipo) && (!bodega || d.bodega === bodega) && !local.cola.some((x) => x.cierra === d.id && x.estado === 'espera'));
+
 export const rechazados = () => local.cola.filter((x) => x.estado === 'rechazado');
 const lineasPorSubir = (c) => Object.values(c.lineas).filter((l) => !l.subido).length;
 export const porSubir = () =>
@@ -264,7 +342,7 @@ async function subirCola() {
   try {
     for (const x of local.cola.filter((y) => y.estado === 'espera')) {
       try {
-        await api('POST', 'documentos', x.datos, { callado: true });
+        await api('POST', x.cierra ? `documentos/${x.cierra}/cerrar` : 'documentos', x.datos, { callado: true });
         await quitarDeCola(x);
         bien++;
       } catch (e) {
@@ -296,6 +374,9 @@ export async function borrarConteo(c) {
 }
 export const conteoDe = (bodega) => [...local.conteos.values()].find((c) => c.bodega === bodega);
 
+/** Quem se controla por lote se conta lote por lote. A mesma chave que usa o servidor. */
+export const claveLinea = (l) => (l.lote ? `${l.producto}|${l.lote}` : String(l.producto));
+
 /** Junta o que o servidor sabe com o que só este aparelho contou. O que não subiu nunca se pisa. */
 export async function adoptar(c, r) {
   const antes = c.uid;
@@ -303,11 +384,11 @@ export async function adoptar(c, r) {
     uid: r.uid, id: r.id, numero: r.numero, alcance: r.alcance, valor: r.valor, bodega: r.bodega,
     puede_cerrar: r.puede_cerrar, se_descarta: r.se_descarta,
   });
-  const suyas = new Map(r.lineas.map((x) => [x.producto, x]));
-  for (const [k, l] of Object.entries(c.lineas)) if (l.subido && !suyas.has(l.producto)) delete c.lineas[k];
+  const suyas = new Map(r.lineas.map((x) => [claveLinea(x), x]));
+  for (const [k, l] of Object.entries(c.lineas)) if (l.subido && !suyas.has(claveLinea(l))) delete c.lineas[k];
   for (const x of r.lineas) {
-    if (!c.lineas[x.producto] || c.lineas[x.producto].subido) {
-      c.lineas[x.producto] = { ...x, base: x.cantidad, subido: true };
+    if (!c.lineas[claveLinea(x)] || c.lineas[claveLinea(x)].subido) {
+      c.lineas[claveLinea(x)] = { ...x, base: x.cantidad, subido: true };
     }
   }
   if (r.estado !== 'PENDIENTE') c.cerrado = true;
@@ -316,7 +397,7 @@ export async function adoptar(c, r) {
 }
 
 /** Produto na mão de quem está contando agora: só sobe quando passar ao seguinte. */
-export const enMano = { producto: null };
+export const enMano = { clave: null };
 
 export async function subirConteo(c) {
   if (c.cerrado) return;
@@ -333,8 +414,8 @@ export async function subirConteo(c) {
       }
     }
     for (;;) {
-      const van = Object.values(c.lineas).filter((l) => !l.subido && !l.choque && !l.error && l.producto !== enMano.producto).slice(0, 200)
-        .map((l) => ({ producto: l.producto, cantidad: l.cantidad, contado_en: l.contado_en, previa: l.base ?? null, quitar: l.quitar }));
+      const van = Object.values(c.lineas).filter((l) => !l.subido && !l.choque && !l.error && claveLinea(l) !== enMano.clave).slice(0, 200)
+        .map((l) => ({ producto: l.producto, lote: l.lote, vencimiento: l.vencimiento, cantidad: l.cantidad, contado_en: l.contado_en, previa: l.base ?? null, quitar: l.quitar }));
       if (!van.length) return;
       const r = await api('POST', `conteos/${c.id}/contar`, { lineas: van }, { callado: true });
       r.lineas.forEach((x, i) => respuesta(c, van[i], x));
@@ -365,14 +446,14 @@ async function verOtros(c) {
   if (c.cerrado) await terminado(c);
 }
 function respuesta(c, mandado, x) {
-  const l = c.lineas[mandado.producto];
+  const l = c.lineas[claveLinea(mandado)];
   if (!l) return;
   const igual = l.contado_en === mandado.contado_en && l.cantidad === mandado.cantidad;
   if (x.estado === 'error') { if (igual) l.error = x.texto; return; }
   if (x.estado === 'ya_contado' && x.cantidad !== mandado.cantidad) { l.choque = { cantidad: x.cantidad, quien: x.quien }; return; }
   l.base = x.cantidad;
   if (!igual) return; // mudou enquanto subia: vai na próxima
-  if (l.quitar) delete c.lineas[mandado.producto];
+  if (l.quitar) delete c.lineas[claveLinea(mandado)];
   else l.subido = true;
 }
 

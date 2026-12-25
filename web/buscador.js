@@ -1,5 +1,5 @@
 // Um campo só para leitor e busca. O leitor USB ou Bluetooth digita o código e aperta Enter.
-import { api, dialogo, enBodega, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar, red } from './piezas.js';
+import { api, dialogo, enBodega, estado, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar, red } from './piezas.js';
 import { escanear, hayCamara } from './camara.js';
 import { buscarAqui, ciclo, local, porCodigo } from './local.js';
 
@@ -8,9 +8,10 @@ import { buscarAqui, ciclo, local, porCodigo } from './local.js';
  * Se devolver um texto, a câmera mostra: «Aceite 1 L: 3».
  * `crear(codigo)` é o que fazer quando a pessoa quer criar o produto do código lido.
  * `seguido`: a câmera lê um atrás do outro. `ciego`: não mostra saldo, para a contagem.
+ * `bodega()`: de qual bodega mostrar o saldo.
  * `sinRegistro(codigo)`: código que não existe e não dá para criar agora, por falta de sinal.
  */
-export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, sinRegistro }) {
+export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, sinRegistro, bodega = () => estado.bodega.id }) {
   const cola = [];
   let trabajando = false, espera, turno = 0, filas = [], marcada = -1;
   const lista = h('ul.sugerencias', { hidden: true, role: 'listbox' });
@@ -63,7 +64,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     [...lista.children].forEach((li, j) => li.setAttribute('aria-selected', j === i));
     lista.children[i]?.scrollIntoView({ block: 'nearest' });
   }
-  const pedir = async (q) => (local.listo ? buscarAqui(q) : await api('GET', enBodega('productos?q=' + encodeURIComponent(q)))).filas;
+  const pedir = async (q) => (local.listo ? buscarAqui(q, '', 0, 50, bodega()) : await api('GET', enBodega('productos?q=' + encodeURIComponent(q)))).filas;
   function queFallo(e) {
     if (!(e instanceof Falla)) throw e;
     if (e.estado !== 401) avisar(e.message, true);
@@ -114,7 +115,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
   /** Primeiro o que está no aparelho: responde na hora. O servidor só entra se aqui não existe. */
   async function resolver(q, camara = false) {
     if (!soloLista) {
-      const p = porCodigo(q);
+      const p = porCodigo(q, bodega());
       if (p) return alElegir(p, p.factor, q, camara);
       try {
         if (red.sinSenal && local.listo) throw new Falla('', 0);
@@ -123,7 +124,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
         return alElegir(s, s.factor, q, camara);
       } catch (e) {
         if (e.estado === 0 && local.listo) {
-          const r = camara ? [] : buscarAqui(q).filas;
+          const r = camara ? [] : buscarAqui(q, '', 0, 50, bodega()).filas;
           if (!r.length) {
             avisar(`Sin señal, y «${q}» no está en este aparato.`, true);
             return sinRegistro?.(q);

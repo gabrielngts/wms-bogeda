@@ -150,7 +150,8 @@ class Motor(Base, TestCase):
     def test_t29_lote_vencido_no_se_vende(self):
         y = self.producto("YOG", "Yogur", controla_lote=True)
         hoy = timezone.localdate()
-        self.entra(5, 300, y, linea={"lote": "V", "vencimiento": str(hoy - timedelta(1))})
+        self.doc("ENTRADA", "SALDO_INICIAL", {"producto": y.pk, "cantidad": 5, "costo": 300, "lote": "V",
+                                               "vencimiento": str(hoy - timedelta(1))})
         self.entra(2, 300, y, linea={"lote": "N", "vencimiento": str(hoy + timedelta(9))})
         self.falla("Solo quedan 2 de Yogur.", self.sale, 3, y)
         fila = next(s for s in listas.stock(self.e.pk, y.pk) if s["bodega"] == self.central.pk)

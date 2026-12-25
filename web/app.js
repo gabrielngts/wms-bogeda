@@ -1,5 +1,5 @@
 // Navegação: qual tela mostrar para cada endereço, e a moldura em volta dela.
-import { api, avisar, elegir, estado, Falla, h, icono, intentar, mueve, num, pregunta, red, sesion, vacio, varios } from './piezas.js';
+import { api, avisar, elegir, estado, Falla, h, icono, intentar, mueve, num, pregunta, red, sesion, traslada, vacio, varios } from './piezas.js';
 import {
   abrirLocal, cerrarLocal, ciclo, guardarPin, local, olvidarLocal, pinSinSenal, porSubir, rechazados,
 } from './local.js';
@@ -10,6 +10,7 @@ import { inicio } from './pantallas/inicio.js';
 import { productos } from './pantallas/productos.js';
 import { editarProducto, historial, producto } from './pantallas/producto.js';
 import { mover } from './pantallas/mover.js';
+import { pedido } from './pantallas/pedido.js';
 import { ajuste } from './pantallas/ajuste.js';
 import { documento, documentos } from './pantallas/documentos.js';
 import { conteo, revisar } from './pantallas/contar.js';
@@ -27,6 +28,8 @@ const RUTAS = [
   [/^productos\/(\d+)\/ajustar$/, ajuste, 'productos', 'ajusta'],
   [/^(entrada)$/, mover, 'entrada', 'mueve'],
   [/^(salida)$/, mover, 'salida', 'mueve'],
+  [/^(traslado)$/, mover, 'traslado', 'traslada'],
+  [/^pedido\/(\d+)$/, pedido, 'pedido', 'mueve'],
   [/^conteo$/, conteo, 'conteo', 'mueve'],
   [/^conteo\/revisar$/, revisar, 'conteo', 'mueve'],
   [/^pendientes$/, pendientes, 'mas', 'mueve'],
@@ -40,7 +43,7 @@ const RUTAS = [
   [/^mas\/usuarios$/, usuarios, 'mas', 'admin'],
 ];
 const PERMISO = {
-  mueve,
+  mueve, traslada,
   admin: () => estado.usuario.rol === 'ADMIN',
   ajusta: () => estado.empresa.puede_ajustar,
 };
@@ -161,7 +164,7 @@ function moldura() {
       hayCamara() && h('button.escanear', { type: 'button', 'aria-label': 'Escanear', onclick: abrirCamara }, icono('codigo')),
       mueve() && enlace('documentos', 'documentos', 'Documentos'),
       enlace('mas', 'mas', 'Más'),
-      mueve() && h('div.rapidas', null, enlace('entrada', 'entrada', 'Entrada', 'F2'), enlace('salida', 'salida', 'Salida', 'F4'), enlace('conteo', 'conteo', 'Contar', 'F8'))),
+      mueve() && h('div.rapidas', null, enlace('entrada', 'entrada', 'Entrada', 'F2'), enlace('salida', 'salida', 'Salida', 'F4'), traslada() && enlace('traslado', 'traslado', 'Traslado', 'F6'), enlace('conteo', 'conteo', 'Contar', 'F8'))),
     main);
 }
 
@@ -300,7 +303,7 @@ if ('serviceWorker' in navigator) {
 const visible = (el) => el.offsetParent !== null;
 addEventListener('keydown', (ev) => {
   if (!estado.usuario || document.querySelector('dialog[open]')) return;
-  const atajo = { F2: 'entrada', F4: 'salida', F8: 'conteo' }[ev.key];
+  const atajo = { F2: 'entrada', F4: 'salida', F6: traslada() && 'traslado', F8: 'conteo' }[ev.key];
   if (atajo) {
     if (mueve() && !ev.altKey && !ev.ctrlKey) { ev.preventDefault(); ir(atajo); }
     return;

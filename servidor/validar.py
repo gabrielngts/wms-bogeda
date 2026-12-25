@@ -87,9 +87,12 @@ def entero(valor, campo):
 
 def dia(valor, campo):
     try:
-        return date.fromisoformat(valor)
+        d = date.fromisoformat(valor)
     except (TypeError, ValueError):
-        raise Aviso(f"Revisa la fecha en {campo}.") from None
+        d = None
+    if not d or not 2000 <= d.year <= 2100:  # «0027» é um ano digitado pela metade
+        raise Aviso(f"Revisa la fecha en {campo}.")
+    return d
 
 
 def lista(valor, campo, maximo=500):

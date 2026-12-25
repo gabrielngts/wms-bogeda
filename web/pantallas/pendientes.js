@@ -37,13 +37,13 @@ function item(x) {
     if (await pregunta('¿Descartar este movimiento?', 'Se borra de este aparato y nunca llega al servidor.', 'Descartar')) quitarDeCola(x);
   };
   const corregir = async () => {
-    if (!recuperar(x)) { avisar(`Primero termina la ${x.datos.tipo.toLowerCase()} que tienes a medias.`, true); return; }
+    if (!recuperar(x)) return;
     await quitarDeCola(x);
     enBodegaDe(x.datos.bodega);
     ir(x.datos.tipo.toLowerCase());
   };
   return h('div.papel.pendiente', { class: malo ? 'malo' : '' },
-    h('b', null, `${TIPO[x.datos.tipo]} · ${x.texto}`),
+    h('b', null, x.cierra || x.datos.pendiente ? x.texto : `${TIPO[x.datos.tipo]} · ${x.texto}`),
     h('small', null, [cuando(x.datos.fecha), bodega].filter(Boolean).join(' · ')),
     malo && h('p.error', null, icono('ojo'), h('span', null, x.error)),
     h('details', null, h('summary', null, varios(x.borrador.lineas.length, 'producto', 'productos')),
@@ -52,5 +52,6 @@ function item(x) {
       b('Descartar', quitar),
       x.codigo === 'repetida' ? b('Sí, es otra factura', () => reintentar(x, { confirmar: true }), 'principal')
         : x.codigo === 'ya_guardado' ? h('a.boton.principal', { href: '#/documentos/' + x.documento }, 'Ver lo que se guardó')
-          : [b('Reintentar', () => reintentar(x)), b('Corregir', corregir, 'principal')]));
+          : [b('Reintentar', () => reintentar(x)), x.codigo === 'vencido' ? b('Recibirlo igual', () => reintentar(x, { confirmar: true }), 'principal')
+            : b(x.cierra ? `Pasarlo a una ${x.datos.tipo.toLowerCase()} nueva` : 'Corregir', corregir, 'principal')]));
 }

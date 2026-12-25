@@ -1,9 +1,9 @@
 // Lista de produtos. No PC a mesma linha vira tabela.
-import { api, cabeza, cuando, enBodega, h, icono, letrero, listaLarga, mueve, num, pesos, red, vacio } from '../piezas.js';
+import { api, cabeza, cuando, enBodega, estado, fecha, h, hoy, icono, letrero, listaLarga, mueve, num, pesos, red, vacio } from '../piezas.js';
 import { buscarAqui, conRespaldo, local, porCodigo } from '../local.js';
 import { ir } from '../app.js';
 
-const FILTROS = [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], ['inactivos', 'Desactivados']];
+const FILTROS = [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], ['vence', 'Por vencer'], ['inactivos', 'Desactivados']];
 
 export async function productos({ q }) {
   let texto = q.get('q') || '', filtro = q.get('filtro') || '', turno = 0, espera;
@@ -21,7 +21,7 @@ export async function productos({ q }) {
       else cargar();
     },
   });
-  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, FILTROS.map(([v, t]) =>
+  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, FILTROS.filter(([v]) => v !== 'vence' || estado.empresa.usa_lotes).map(([v, t]) =>
     h('button', { type: 'button', 'aria-pressed': String(v === filtro), onclick: (ev) => {
       filtro = v;
       [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
@@ -64,7 +64,8 @@ export async function productos({ q }) {
 function fila(p) {
   const estadoStock = p.disponible <= 0 ? 'sin stock' : p.bajo ? 'bajo mínimo' : '';
   return h('a.fila', { href: '#/productos/' + p.id },
-    h('span.nombre', null, h('b', null, p.nombre), p.categoria && h('small.solo-pc', null, p.categoria)),
+    h('span.nombre', null, h('b', null, p.nombre), p.vence && h('small.rojo.vence', null, `${p.vence < hoy() ? 'venció' : 'vence'} el ${fecha(p.vence)}`),
+      p.categoria && h('small.solo-pc', null, p.categoria)),
     h('span.sku', null, p.sku),
     h('span.ubi', null, letrero(p.ubicacion)),
     h('span.min', null, p.minimo ? num(p.minimo) : ''),
