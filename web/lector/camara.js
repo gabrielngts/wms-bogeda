@@ -1,6 +1,6 @@
 // Leitor de código com a câmera. Usa o leitor do próprio aparelho quando existe (Android);
 // no iPhone usa o zxing, que vem em lib/ e só é baixado por quem precisa.
-import { avisar, Falla, h, icono } from './piezas.js';
+import { h, icono } from '../base/elementos.js';
 
 export const hayCamara = () => Boolean(navigator.mediaDevices?.getUserMedia) && matchMedia('(pointer: coarse)').matches;
 
@@ -64,15 +64,15 @@ export function escanear({ alLeer, seguido = false }) {
   const video = h('video', { muted: true, playsInline: true, autoplay: true });
   video.setAttribute('playsinline', '');
   const dice = h('p.dice', { role: 'status' }, 'Abriendo la cámara…');
-  const luz = h('button', { type: 'button', hidden: true, 'aria-pressed': 'false' }, 'Linterna');
+  const luz = h('button', { hidden: true, 'aria-pressed': 'false' }, 'Linterna');
   const codigo = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 60, placeholder: 'Escribir el código a mano', 'aria-label': 'Escribir el código a mano' });
   let pista = null, abierta = true, ocupada = false, ultimo = '', visto = 0, previo = '';
   try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; }
 
   const d = h('dialog.camara', { 'aria-label': 'Escanear', onclose: cerrar },
     h('header', null,
-      h('button.quieto', { type: 'button', 'aria-label': 'Cerrar', onclick: () => d.close() }, icono('cerrar')), luz,
-      seguido && h('button.principal', { type: 'button', onclick: () => d.close() }, 'Listo')),
+      h('button.quieto', { 'aria-label': 'Cerrar', onclick: () => d.close() }, icono('cerrar')), luz,
+      seguido && h('button.principal', { onclick: () => d.close() }, 'Listo')),
     h('div.visor', null, video, h('i')), dice,
     h('form', { onsubmit: (ev) => { ev.preventDefault(); const c = codigo.value.trim(); codigo.value = ''; if (c) leido(c); } },
       codigo, h('button', { type: 'submit' }, 'Leer')));
@@ -144,7 +144,6 @@ export function escanear({ alLeer, seguido = false }) {
       if (!abierta) return;
       dice.textContent = ERRORES[e.name] || 'No se pudo abrir la cámara. Escribe el código a mano.';
       dice.classList.add('rojo');
-      if (e instanceof Falla) avisar(e.message, true);
     }
   })();
 }

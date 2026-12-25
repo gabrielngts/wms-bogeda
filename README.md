@@ -89,7 +89,7 @@ Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está 
 
 | Comando | Faz |
 |---|---|
-| `python manage.py test servidor.pruebas servidor.pruebas_uso servidor.pruebas_pedidos servidor.pruebas_errores` | Roda os testes |
+| `python manage.py test` | Roda os testes |
 | `python manage.py auditoria` | Confere que o saldo é a soma dos movimentos. Agende para toda noite |
 | `python manage.py demo` | Cria a empresa de exemplo |
 | `python manage.py changepassword CORREO` | Troca a senha de um usuário |
@@ -105,32 +105,39 @@ Um comando num servidor Ubuntu vazio. Passo a passo em [HOSPEDAGEM.md](HOSPEDAGE
 
 ## Onde está cada coisa
 
+É um programa só, dividido em áreas. Cada área usa apenas as que vêm antes dela na lista. `servidor/pruebas/test_estructura.py` confere isso.
+
 ```
 instalar.sh      prepara um servidor vazio
 bodega.sh        comandos do servidor: backup, atualizar, convite
 compose.yml, Dockerfile, Caddyfile
+
 servidor/
   models.py      as tabelas
-  motor.py       o único lugar que muda saldo e custo
-  conteo.py      abrir, contar, comparar e fechar
-  importar.py    leitura de Excel e CSV
-  listas.py      consultas de leitura
-  api.py         endereços, permissões e respostas
-  validar.py     leitura do que chega de fora
-  rut.py         valida RUT
+  nucleo/        o que todas as áreas usam: permissões, respostas, validação
+  stock/         entradas, saídas, traslados, ajustes e pedidos
+                 libro.py é o único arquivo que muda saldo e custo
+  conteo/        abrir, contar, comparar e fechar uma contagem
+  catalogo/      produtos, fornecedores e clientes
+  importar/      Excel e CSV
+  cuentas/       entrar, usuários, bodegas e empresa
+  aparato/       o que o celular baixa para trabalhar sem sinal
+  pruebas/       testes
+  rutas.py       junta os endereços das áreas
   config.py      ajustes
-  pruebas*.py    testes
+
 web/
-  app.js         navegação, PIN e atalhos
-  piezas.js      peças comuns
-  buscador.js    leitor de código e busca
-  camara.js      câmera como leitor
-  local.js       o que fica no aparelho e a fila sem sinal
+  app.js         qual tela abre em cada endereço
+  base/          elementos, formatos, avisos e a conversa com o servidor
+  local/         o que fica no aparelho: catálogo, fila, contagens, rascunhos
+  lector/        leitor de código, câmera e busca
+  marco/         o que há em volta das telas: menu, sessão, teclado
+  pantallas/     as telas: stock, conteo, productos, mas
   sw.js          abre o app sem sinal
   lib/           leitor de código de terceiros (zxing-wasm, licença junto)
-  letras/        fonte Archivo (licença OFL junto)
-  pantallas/     uma tela por arquivo
-  estilo.css
 ```
 
-Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F8` contar, `F10` registra, `Esc` cancela.
+Dentro de cada área do servidor: `api.py` tem os endereços, `consultas.py` só lê, e os outros arquivos têm as regras.
+Nas telas maiores a regra fica separada da tela: `movimiento.js` e `preparacion.js` não criam elementos.
+
+Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F6` traslado, `F8` contar, `F9` deixa pendente, `F10` registra, `Esc` cancela.

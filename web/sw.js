@@ -1,4 +1,4 @@
-// Guarda os arquivos da tela para o app abrir sem sinal. Os dados não passam por aqui: ficam em local.js.
+// Guarda os arquivos da tela para o app abrir sem sinal. Os dados não passam por aqui: ficam em local/
 // O servidor preenche a versão e a lista. Mudou um arquivo, muda a versão, e o navegador baixa tudo de novo.
 const CAJA = 'bodega-__VERSION__';
 const ARCHIVOS = ['__ARCHIVOS__'];

@@ -1,7 +1,9 @@
 """Entrega a pasta web, da memória. Só o que existe nela."""
+import gzip
 import hashlib
 import json
 import mimetypes
+from functools import cached_property
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
@@ -12,6 +14,21 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self'
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 TIPOS = {".js": "text/javascript", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm",
          ".woff2": "font/woff2"}
+
+
+class Archivo:
+    """Comprime e calcula a marca uma vez só, no primeiro pedido, e não em todos."""
+
+    def __init__(self, contenido, tipo):
+        self.contenido, self.tipo = contenido, tipo
+
+    @cached_property
+    def comprimido(self):
+        return gzip.compress(self.contenido, mtime=0)
+
+    @cached_property
+    def marca(self):
+        return f'W/"{hashlib.sha256(self.contenido).hexdigest()[:16]}"'
 
 
 def _cargar():
@@ -30,7 +47,7 @@ def _cargar():
     # O navegador baixa todos os módulos juntos, em vez de descobrir um dentro do outro.
     modulos = [n for n in guarda if n.endswith(".js")]
     _poner(r, "index.html", b"<!-- modulos -->", "".join(f'<link rel="modulepreload" href="{n}">' for n in modulos))
-    _archivos = r
+    _archivos = {n: Archivo(*x) for n, x in r.items()}
 
 
 def _poner(archivos, nombre, marca, texto):
@@ -44,8 +61,12 @@ def web(request, archivo="index.html"):
     archivos = _archivos
     if archivo not in archivos or request.method not in ("GET", "HEAD"):
         raise Http404
-    contenido, tipo = archivos[archivo]
-    r = HttpResponse(contenido, content_type=f"{tipo}; charset=utf-8" if "text" in tipo else tipo)
+    a, comprimido = archivos[archivo], "gzip" in request.headers.get("Accept-Encoding", "")
+    r = HttpResponse(a.comprimido if comprimido else a.contenido, content_type=f"{a.tipo}; charset=utf-8" if "text" in a.tipo else a.tipo)
+    if comprimido:
+        r["Content-Encoding"] = "gzip"
+    r["Vary"] = "Accept-Encoding"
+    r["ETag"] = a.marca
     r["Cache-Control"] = "no-cache"
     r["Content-Security-Policy"] = CSP
     r["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"

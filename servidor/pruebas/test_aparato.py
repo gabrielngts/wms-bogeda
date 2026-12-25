@@ -1,7 +1,9 @@
 """O que o aparelho baixa e o que sobe depois de ficar sem sinal."""
+import gzip
 import json
 import time
 
+from django.conf import settings
 from django.test import TestCase
 
 from ..models import (
@@ -91,3 +93,10 @@ class Sync(Base, TestCase):
         self.assertEqual(m["Content-Type"], "application/manifest+json")
         for i in json.loads(m.content)["icons"]:
             self.assertEqual(self.client.get("/" + i["src"].lstrip("/")).status_code, 200)
+
+    def test_archivos_comprimidos(self):
+        entero, corto = self.client.get("/app.js"), self.client.get("/app.js", headers={"accept-encoding": "gzip"})
+        self.assertFalse(entero.has_header("Content-Encoding"))
+        self.assertEqual(gzip.decompress(corto.content), entero.content)
+        self.assertEqual(self.client.get("/app.js", headers={"if-none-match": corto["ETag"]}).status_code, 304)
+        self.assertEqual(self.client.get("/").content.count(b"modulepreload"), len(list(settings.WEB.rglob("*.js"))) - 1 - len(list((settings.WEB / "lib").rglob("*.js"))))

@@ -1,12 +1,15 @@
 """As regras da estrutura. Se alguém as quebra, o teste diz onde."""
 import ast
+import re
 from pathlib import Path
 
 from django.test import SimpleTestCase
 from django.urls import get_resolver
 
 SERVIDOR = Path(__file__).resolve().parent.parent
-# Cada área só usa as que estão antes dela.
+WEB = SERVIDOR.parent / "web"
+# Cada área só usa as que estão antes dela. Na web, cada pasta.
+ORDEN_WEB = ["base", "local", "lector", "marco", "pantallas"]
 ORDEN = ["nucleo", "stock", "conteo", "catalogo", "importar", "cuentas", "aparato"]
 ABIERTAS = {"yo", "entrar", "salir", "crear_cuenta"}
 SOLO_LECTURA = {  # também para quem só consulta
@@ -19,6 +22,12 @@ def _importa(archivo):
     for x in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
         if isinstance(x, ast.ImportFrom) and x.level == 2 and x.module != "models":
             yield from [x.module.split(".")[0]] if x.module else [a.name for a in x.names]
+
+
+def _importa_web(archivo):
+    """De cada import de um módulo: o arquivo de onde vem e os nomes que pede."""
+    for nombres, de in re.findall(r"^import \{([^}]*)\} from '([^']+)'", archivo.read_text(encoding="utf-8"), re.M):
+        yield (archivo.parent / de).resolve(), {n.strip() for n in nombres.split(",") if n.strip()}
 
 
 class Estructura(SimpleTestCase):
@@ -47,3 +56,21 @@ class Estructura(SimpleTestCase):
                 elif not f.roles:
                     lectura.add(f.__name__)
         self.assertEqual((abiertas, lectura), (ABIERTAS, SOLO_LECTURA))
+
+    def test_cada_carpeta_de_la_web_solo_usa_las_anteriores(self):
+        for i, carpeta in enumerate(ORDEN_WEB):
+            for archivo in (WEB / carpeta).rglob("*.js"):
+                for de, _ in _importa_web(archivo):
+                    aqui, partes = archivo.relative_to(WEB).as_posix(), de.relative_to(WEB).parts
+                    self.assertIn(partes[0], ORDEN_WEB[:i + 1], f"{aqui} usa {de.name}")
+                    # Uma seção de telas não usa outra: o que é das duas fica em comun.js.
+                    if partes[0] == "pantallas" and len(partes) > 2:
+                        self.assertEqual(de.parent, archivo.parent, f"{aqui} usa {de.name}")
+
+    def test_todo_lo_que_un_modulo_pide_existe(self):
+        """Sem passo de compilação, um nome errado só apareceria no navegador do cliente."""
+        exporta = {f.resolve(): set(re.findall(r"^export (?:async )?(?:const|let|function|class) (\w+)", f.read_text(encoding="utf-8"), re.M))
+                   for f in WEB.rglob("*.js")}
+        for archivo in exporta:
+            for de, nombres in _importa_web(archivo):
+                self.assertLessEqual(nombres, exporta.get(de, set()), f"{archivo.name} pide a {de.name}")

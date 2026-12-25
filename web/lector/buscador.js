@@ -1,7 +1,15 @@
 // Um campo só para leitor e busca. O leitor USB ou Bluetooth digita o código e aperta Enter.
-import { api, dialogo, enBodega, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar, red } from './piezas.js';
+import { avisar, avisarFalla, dialogo, escoger } from '../base/avisos.js';
+import { h, icono } from '../base/elementos.js';
+import { mueve } from '../base/estado.js';
+import { num } from '../base/formato.js';
+import { campo, formar, numero } from '../base/formularios.js';
+import { letrero } from '../base/partes.js';
+import { api, enBodega, esperada, Falla, red } from '../base/servidor.js';
+import { local } from '../local/almacen.js';
+import { buscarAqui, porCodigo } from '../local/catalogo.js';
+import { ciclo } from '../local/ciclo.js';
 import { escanear, hayCamara, sonar } from './camara.js';
-import { buscarAqui, ciclo, local, porCodigo } from './local.js';
 
 /**
  * alElegir(producto, factor, codigo) recebe o produto achado.
@@ -47,8 +55,8 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
   });
   const caja = h('div.buscador', null, icono('codigo'), input,
     !soloLista && hayCamara() && h('button.quieto.ojo-camara', {
-      type: 'button', 'aria-label': 'Leer con la cámara',
-      onclick: () => { cerrar(); escanear({ seguido, alLeer: (c) => resolver(c, true).catch(queFallo) }); },
+      'aria-label': 'Leer con la cámara',
+      onclick: () => { cerrar(); escanear({ seguido, alLeer: (c) => resolver(c, true).catch(avisarFalla) }); },
     }, icono('camara')), lista);
 
   function cerrar() {
@@ -64,10 +72,6 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     lista.children[i]?.scrollIntoView({ block: 'nearest' });
   }
   const pedir = async (q) => (local.listo ? buscarAqui(q) : await api('GET', enBodega('productos?q=' + encodeURIComponent(q)))).filas;
-  function queFallo(e) {
-    if (!(e instanceof Falla)) throw e;
-    if (e.estado !== 401) avisar(e.message, true);
-  }
 
   function elegido(p) {
     input.value = '';
@@ -81,7 +85,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
       if (mio !== turno) return;
       mostrar(r.slice(0, 8));
     } catch (e) {
-      if (!(e instanceof Falla)) throw e;
+      esperada(e); // sem resposta não há sugestões, e o Enter avisa
     }
   }
   function mostrar(r) {
@@ -99,14 +103,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     if (trabajando) return;
     trabajando = true;
     try {
-      while (cola.length) {
-        const q = cola.shift();
-        try {
-          await resolver(q);
-        } catch (e) {
-          queFallo(e);
-        }
-      }
+      while (cola.length) await resolver(cola.shift()).catch(avisarFalla);
     } finally {
       trabajando = false;
     }
@@ -152,12 +149,8 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
       otros.textContent = `${cola.length === 1 ? 'Leíste otro producto: se agrega' : `Leíste ${num(cola.length)} más: se agregan`} al cerrar esto.`;
       otros.hidden = false;
     };
-    const que = await dialogo('Código nuevo', (listo) => [
-      h('p', null, `«${q}» no está registrado.`), otros,
-      h('div.pila', null,
-        h('button.principal', { type: 'button', onclick: () => listo('crear') }, 'Crear producto'),
-        h('button', { type: 'button', onclick: () => listo('sumar') }, 'Agregarlo a uno que ya existe')),
-    ], alLeer);
+    const que = await escoger('Código nuevo', [h('p', null, `«${q}» no está registrado.`), otros],
+      [['crear', 'Crear producto'], ['sumar', 'Agregarlo a uno que ya existe']], alLeer);
     if (cola.length) setTimeout(trabajar); // pela câmera a fila não está andando
     if (que === 'crear') return crear(q);
     if (que !== 'sumar') return undefined;
@@ -165,7 +158,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     return r && alElegir(r.producto, r.factor, q);
   }
   caja.enfocar = () => input.focus();
-  caja.leer = (codigo) => resolver(codigo, true).catch(queFallo);
+  caja.leer = (codigo) => resolver(codigo, true).catch(avisarFalla);
   return caja;
 }
 
@@ -179,22 +172,18 @@ function agregarCodigo(codigo) {
     function pedirFactor(p) {
       const n = numero(1);
       const btn = h('button.principal', { type: 'submit' }, 'Agregar código');
-      paso.replaceChildren(h('form', {
-        noValidate: true,
-        onsubmit: (ev) => {
-          ev.preventDefault();
-          intentar(btn, async () => {
-            const f = n.leer();
-            if (!(f > 0)) throw new Falla('Escribe cuántas unidades trae.');
-            const ficha = await api('GET', `productos/${p.id}`);
-            await api('PATCH', `productos/${p.id}`, { codigos: [...ficha.codigos, { codigo, factor: f }] });
-            ciclo();
-            listo({ producto: p, factor: f });
-          });
-        },
-      }, h('p', null, h('b', null, p.nombre)),
-      campo('¿Cuántas unidades trae?', n, 'Pon 1 si es el producto suelto, o 12 si es una caja de 12.'),
-      h('div.botones', null, h('button', { type: 'button', onclick: elegirProducto }, 'Elegir otro'), btn)));
+      const guardar = async () => {
+        const factor = n.leer();
+        if (!(factor > 0)) throw new Falla('Escribe cuántas unidades trae.');
+        const ficha = await api('GET', `productos/${p.id}`);
+        await api('PATCH', `productos/${p.id}`, { codigos: [...ficha.codigos, { codigo, factor }] });
+        ciclo();
+        listo({ producto: p, factor });
+      };
+      paso.replaceChildren(formar(btn, guardar,
+        [h('p', null, h('b', null, p.nombre)),
+          campo('¿Cuántas unidades trae?', n, 'Pon 1 si es el producto suelto, o 12 si es una caja de 12.')],
+        h('div.botones', null, h('button', { onclick: elegirProducto }, 'Elegir otro'), btn)));
       n.focus();
     }
     elegirProducto();

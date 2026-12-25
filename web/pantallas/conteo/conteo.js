@@ -1,0 +1,56 @@
+// Contar: começar uma contagem, seguir a que está aberta, ou ver o que ficou fora de uma que já fecharam.
+import { intentar } from '../../base/avisos.js';
+import { h } from '../../base/elementos.js';
+import { estado } from '../../base/estado.js';
+import { num, varios } from '../../base/formato.js';
+import { elegir, formar, opcion } from '../../base/formularios.js';
+import { cabeza } from '../../base/partes.js';
+import { api, enBodega } from '../../base/servidor.js';
+import { categoriasDeAqui, pasillosDeAqui } from '../../local/catalogo.js';
+import { conRespaldo } from '../../local/ciclo.js';
+import { enMano, sinSubir } from '../../local/conteos.js';
+import { repintar } from '../../marco/navegacion.js';
+import { abrir, conteoAbierto, olvidar } from './abierto.js';
+import { contar } from './contar.js';
+
+export async function conteo({ q }) {
+  const c = await conteoAbierto();
+  enMano.producto = null;
+  if (!c) return empezar();
+  return c.cerrado ? yaCerrado(c) : contar(c, q);
+}
+
+async function empezar() {
+  const lista = (ruta, aqui) => conRespaldo(() => api('GET', enBodega(ruta)).then((r) => r.filas), aqui);
+  const [categorias, pasillos] = await Promise.all([lista('categorias', categoriasDeAqui), lista('pasillos', pasillosDeAqui)]);
+  let alcance = 'TODO';
+  const valores = (nombres, nombre) => elegir(nombres.map((x) => [x, x]), nombres[0], { 'aria-label': nombre, hidden: true });
+  const cual = { CATEGORIA: valores(categorias, 'Categoría'), PASILLO: valores(pasillos, 'Pasillo') };
+  const que = (v, titulo, ayuda) => opcion({
+    type: 'radio', name: 'alcance', value: v, checked: v === alcance,
+    onchange: () => { alcance = v; for (const [k, s] of Object.entries(cual)) s.hidden = k !== v; },
+  }, titulo, ayuda);
+  const btn = h('button.principal.ancho', { type: 'submit' }, 'Empezar a contar');
+  return h('div', null, cabeza('Contar', { bajo: estado.bodega.nombre }),
+    formar(btn, () => abrir({ alcance, valor: cual[alcance]?.value || '' }), [
+      h('fieldset', null, h('legend', null, '¿Qué vas a contar?'),
+        que('TODO', 'Toda la bodega', 'Pueden contar varias personas a la vez.'),
+        categorias.length > 0 && [que('CATEGORIA', 'Una categoría', 'Al final avisa lo que faltó contar de ella.'), cual.CATEGORIA],
+        pasillos.length > 0 && [que('PASILLO', 'Un pasillo', 'La primera parte de la ubicación: en A-03 es A.'), cual.PASILLO]),
+      h('p.nota', null, 'Puedes seguir vendiendo mientras cuentas. Funciona sin señal.')], btn, { class: 'papel' }));
+}
+
+/** Alguém fechou enquanto este aparelho estava sem sinal. O que ficou de fora não some calado. */
+function yaCerrado(c) {
+  const quedan = sinSubir(c);
+  const usarlos = (ev) => intentar(ev.currentTarget, async () => {
+    const lineas = Object.fromEntries(quedan.map((l) => [l.producto, { ...l, base: null, choque: null, error: '' }]));
+    await olvidar(c);
+    await abrir({ alcance: c.alcance, valor: c.valor }, lineas);
+  });
+  return h('div', null, cabeza('Este conteo ya se cerró', { volver: '#/', bajo: `Conteo ${num(c.numero)}` }),
+    h('p.cinta.roja', null, `Lo cerraron antes de que ${varios(quedan.length, 'producto que contaste alcanzara', 'productos que contaste alcanzaran')} a subir. No cambiaron el stock.`),
+    h('div.lista', null, quedan.map((l) => h('div.fila', null, h('span.crece', null, l.nombre), h('span.cifra', null, num(l.cantidad))))),
+    h('div.botones', null, h('button', { onclick: async () => { await olvidar(c); repintar(); } }, 'Descartarlos'),
+      h('button.principal', { onclick: usarlos }, 'Usarlos en un conteo nuevo')));
+}
