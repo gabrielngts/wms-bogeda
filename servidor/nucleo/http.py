@@ -11,7 +11,7 @@ import json
 import time
 
 from django.db import IntegrityError
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 
 from ..models import Usuario
 from . import validar as v
@@ -65,6 +65,8 @@ def ruta(**metodos):
         except IntegrityError:
             # Dois pedidos iguais no mesmo instante: o banco segurou o segundo.
             return responder({"error": t("Alguien guardó lo mismo recién. Recarga y revisa."), "codigo": "choque"}, 409)
+        if isinstance(r, HttpResponse):  # um arquivo para baixar
+            return r
         return responder(*r) if isinstance(r, tuple) else responder(r)
 
     vista.metodos = metodos

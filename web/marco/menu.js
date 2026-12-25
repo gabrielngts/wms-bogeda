@@ -12,7 +12,8 @@ export const grupos = () => [
     ['conteo', 'conteo', t('Contar'), t('Comparar el stock con lo que hay'), 'F8']] : [] },
   { nombre: t('Consulta'), enlaces: [
     ['productos', 'productos', t('Productos'), t('Stock, precio y ubicación')],
-    mueve() && ['documentos', 'documentos', t('Documentos'), t('Lo que entró, salió y se ajustó')]] },
+    mueve() && ['documentos', 'documentos', t('Documentos'), t('Lo que entró, salió y se ajustó')],
+    ['informes', 'informes', t('Informes'), t('Ventas, stock y compras, para ver o llevar a Excel')]] },
   { nombre: t('Administración'), enlaces: [
     mueve() && ['mas/contactos', 'contactos', t('Proveedores y clientes'), t('A quién le compras y a quién le vendes')],
     ...(esAdmin() ? [

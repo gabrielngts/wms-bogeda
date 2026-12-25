@@ -9,7 +9,7 @@ import { tabla } from '../../base/tabla.js';
 import { buscarAqui, porCodigo } from '../../local/catalogo.js';
 import { conRespaldo } from '../../local/ciclo.js';
 import { ir } from '../../marco/navegacion.js';
-import { notaGuardado } from '../comun.js';
+import { botonExportar, notaGuardado } from '../comun.js';
 
 const filtros = () => [['', t('Todos')], ['bajo', t('Bajo mínimo')], ['sin', t('Sin stock')], estado.empresa.usa_lotes && ['vence', t('Por vencer')],
   ['inactivos', t('Desactivados')]].filter(Boolean);
@@ -35,7 +35,9 @@ async function porLector(texto) {
 }
 
 export const productos = async ({ q }) => h('div', null,
-  cabeza(t('Productos'), { dibujo: 'productos', acciones: mueve() && h('a.boton.principal', { href: '#/productos/nuevo' }, icono('mas1'), t('Nuevo')) }),
+  cabeza(t('Productos'), { dibujo: 'productos', acciones: mueve() && [
+    h('a.boton.principal', { href: '#/productos/nuevo' }, icono('mas1'), t('Nuevo')),
+    botonExportar('productos', (ver) => ({ bodega: estado.bodega.id, ver }))] }),
   await listaFiltrada({
     ruta: 'productos', q, filtros: filtros(), marcador: t('Nombre, SKU, categoría o código'), nombre: t('Buscar productos'),
     data: { lector: '' }, mostrar: lista, alEnter: porLector,

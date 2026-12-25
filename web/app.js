@@ -13,6 +13,8 @@ import { guardarApp } from './marco/version.js';
 import { conteo } from './pantallas/conteo/conteo.js';
 import { revisar } from './pantallas/conteo/revisar.js';
 import { inicio } from './pantallas/inicio.js';
+import { informe } from './pantallas/informes/informe.js';
+import { informes } from './pantallas/informes/informes.js';
 import { empresa } from './pantallas/mas/empresa.js';
 import { importar } from './pantallas/mas/importar.js';
 import { bodegas, contactos, usuarios } from './pantallas/mas/mantenedores.js';
@@ -44,6 +46,8 @@ navegar([
   [/^pendientes$/, pendientes, 'pendientes', mueve],
   [/^documentos$/, documentos, 'documentos', mueve],
   [/^documentos\/(\d+)$/, documento, 'documentos', mueve],
+  [/^informes$/, informes, 'informes'],
+  [/^informes\/([\w-]+)$/, informe, 'informes'],
   [/^mas$/, mas, 'mas'],
   [/^mas\/contactos$/, contactos, 'contactos', mueve],
   [/^mas\/importar$/, importar, 'importar', esAdmin],

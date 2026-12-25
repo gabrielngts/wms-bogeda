@@ -57,7 +57,7 @@ input.oculto { width: 1px !important; height: 1px !important; min-height: 0 !imp
 .cifra.verde { background: var(--verde); color: var(--en-verde); padding: 3px 8px; border-radius: 4px; }
 .nota { color: var(--suave); }
 .error { color: var(--rojo); font-weight: 650; }
-.solo-pc { display: none; }
+.solo-pc, .solo-papel { display: none; }
 :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 
 /* ---------- chapa pintada ---------- */
@@ -204,6 +204,7 @@ small > .letrero, b + .letrero { margin-left: 4px; }
 .fichas { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--orilla)); padding: 3px var(--orilla) 0; }
 .fichas button { min-height: 46px; padding: 0 14px; border-color: transparent; border-radius: var(--radio) var(--radio) 0 0; background: none; color: inherit; white-space: nowrap; flex: none; font-weight: 650; }
 .fichas button[aria-pressed=true] { background: var(--papel); color: var(--tinta); font-weight: 750; }
+.fichas button small { color: inherit; font-weight: 600; opacity: .85; }
 .fichas button:focus-visible { outline-offset: -4px; }
 .fichas button[aria-pressed=true]:focus-visible { outline-color: var(--foco-papel); }
 .vacio { padding: 28px var(--orilla) 32px; display: grid; gap: 8px; justify-items: start; }
@@ -387,7 +388,7 @@ dialog.camara[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) aut
 .escanear .icono { width: 34px; height: 34px; }
 
 /* ---------- diálogos, avisos e porta ---------- */
-dialog { width: min(480px, 100vw); max-width: none; max-height: 92dvh; padding: 0; border: 0; border-radius: 12px 12px 0 0; color: inherit; background: var(--papel); margin: auto 0 0; overflow: hidden; }
+dialog { width: min(480px, 100vw); max-width: none; max-height: 92dvh; padding: 0; border: 0; border-radius: 12px 12px 0 0; color: inherit; background: var(--papel); margin: auto auto 0; overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: var(--telon); }
 dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 6px 4px 18px; }
@@ -715,12 +716,106 @@ button[data-espera]::after { content: attr(data-espera); position: absolute; col
 }
 @supports not selector(:popover-open) { .perfil { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* ---------- informes ---------- */
+.informe, .informes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.barra-informe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 12px; }
+.barra-informe .buscador { flex: 1 1 100%; }
+.barra-informe small { white-space: nowrap; }
+.lado { display: grid; gap: 14px; align-content: start; }
+.lado > div { display: grid; gap: 12px; }
+.lado .dos { margin-top: 8px; }
+.hoja { background: var(--papel); margin-inline: calc(-1 * var(--orilla)); }
+.hoja table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.hoja a { text-decoration-color: var(--borde); }
+[aria-busy=true] > .hoja { opacity: .5; }
+.columnas-informe { border-block: 1px solid var(--raya); max-height: 300px; overflow: auto; }
+.columnas-informe > div { display: grid; grid-template-columns: 1fr 44px 44px; align-items: center; }
+.columnas-informe > div + div { border-top: 1px solid var(--raya); }
+.columnas-informe .opcion { min-height: 0; padding: 8px 4px; }
+.pregunta-informe { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.pregunta-informe .opcion { min-height: 0; padding: 6px 0; }
+.columnas-informe button:disabled { background: none; opacity: .35; }
+.columnas-informe button { padding: 0; min-height: 0; height: 100%; justify-content: center; }
+.columnas-informe .icono { width: 14px; height: 14px; rotate: 90deg; }
+.columnas-informe .sube .icono { rotate: -90deg; }
+dialog h3 { padding: 16px 0 6px; background: none; }
+@media screen and (max-width: 899px) {
+  /* No celular cada linha é uma ficha, com o nome de cada dado ao lado. */
+  .informe > .cabeza { flex-wrap: wrap; }
+  .informe > .cabeza > div:not(.acciones) { flex: 1 1 calc(100% - 60px); }
+  .informe > .cabeza p, .informes .orden { display: none; }
+  .informe > .cabeza .acciones { display: flex; gap: 8px; width: 100%; padding-bottom: 12px; }
+  .informe > .cabeza .acciones > * { flex: 1; }
+  .informes, .informe { gap: 0; }
+  .lado:not(.abierto) { display: none; }
+  .barra-informe { padding-bottom: 12px; }
+  .hoja thead { display: none; }
+  .hoja tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 16px; padding: 11px var(--orilla); border-top: 1px solid var(--raya); }
+  .hoja td { display: flex; justify-content: space-between; gap: 8px; padding: 0; overflow-wrap: anywhere; text-align: right; }
+  .hoja td::before { content: attr(data-titulo); color: var(--suave); font-size: .875rem; text-align: left; overflow-wrap: normal; flex-shrink: 99; }
+  .hoja td:empty { display: none; }
+  .hoja td:is(:first-child, .larga) { grid-column: 1 / -1; text-align: left; justify-content: flex-start; }
+  .hoja td:first-child { font-weight: 700; }
+  .hoja td:first-child::before { content: none; }
+  .hoja tfoot tr { background: var(--hundido); border-top: 2px solid var(--borde); }
+}
+@media (min-width: 900px) {
+  .informes { grid-template-columns: 200px minmax(0, 360px) 1fr; grid-template-rows: auto auto 1fr; gap: 10px 14px; }
+  .informes > .filtros { display: contents; }
+  .informes > .resultado { grid-area: 3 / 2 / auto / span 2; }
+  .orden { width: auto; justify-self: end; }
+  .informes > .cabeza, .informe > .cabeza { grid-column: 1 / -1; padding: 0; }
+  .lateral { grid-area: 2 / 1 / span 2; flex-direction: column; flex-wrap: nowrap; gap: 1px; align-self: start; position: sticky; top: calc(var(--techo) + 14px); }
+  .lateral button { justify-content: space-between; min-height: 33px; padding: 0 10px; border: 0; border-radius: var(--radio); background: none; font-weight: 600; }
+  .lateral button:hover { background: var(--marron-claro); }
+  main:has(> .informe) { max-width: none; }
+  .informe { grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto auto 1fr; gap: 10px 14px; }
+  .informe > .barra-informe { justify-content: flex-start; padding: 0; }
+  .informe > .barra-informe .buscador { flex: 0 1 320px; }
+  .lado { grid-area: 2 / 2 / span 2; position: sticky; top: calc(var(--techo) + 14px); max-height: calc(100dvh - var(--techo) - var(--base) - 28px); grid-template-rows: minmax(0, 1fr) auto; }
+  .lado > div { overflow: auto; align-content: start; }
+}
+/* A tabela também vale no papel, que é estreito como um celular. */
+@media print, (min-width: 900px) {
+  .hoja { margin: 0; overflow: auto; max-height: calc(100dvh - var(--techo) - var(--base) - 138px); border: 1px solid var(--raya); border-radius: 8px; }
+  .hoja :is(th, td) { padding: 0 10px; height: 32px; text-align: left; font-size: .95rem; }
+  .hoja td { max-width: 300px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .hoja :is(th, td).numero { text-align: right; }
+  .hoja th { position: sticky; top: 0; z-index: 1; background: var(--hundido); box-shadow: inset 0 -1px var(--borde); font-weight: 650; }
+  .hoja th button { min-width: 0; min-height: 0; height: 32px; padding: 0; border: 0; gap: 4px; font-size: .93rem; font-weight: 650; color: var(--suave); white-space: nowrap; }
+  .hoja th .icono { width: 12px; height: 12px; rotate: 90deg; color: var(--marron-texto); }
+  .hoja th[aria-sort=ascending] .icono { rotate: -90deg; }
+  .hoja th[aria-sort]:not([aria-sort=none]) button { color: var(--marron-texto); }
+  .hoja tbody tr { background: var(--papel); }
+  .hoja tbody tr:nth-child(even) { background: var(--zebra); }
+  .hoja tbody tr:hover { background: var(--marron-claro); }
+  .hoja tbody tr + tr { border-top: 1px solid var(--raya); }
+  .hoja td:first-child { font-weight: 650; }
+  .hoja tr > :first-child { position: sticky; left: 0; background: inherit; }
+  .hoja thead tr > :first-child { z-index: 2; }
+  .hoja :is(thead, tfoot) tr { background: var(--hundido); }
+  .hoja tfoot td { position: sticky; bottom: 0; background: var(--hundido); box-shadow: inset 0 1px var(--borde); font-weight: 700; }
+}
+
 @media print {
+  .barra-informe, .lado { display: none !important; }
+  .informe { display: block; }
+  .informe > .cabeza { padding: 0 0 8px; }
+  .hoja { max-height: none; overflow: visible; border: 0; }
+  .hoja tr > *, .hoja tr > :first-child { position: static; padding: 2px 5px; height: auto; white-space: normal; font-size: 10px; }
+  .hoja th button { display: contents; font-size: 10px; } /* um botão não se repete em cada folha; o texto sim */
+  .hoja th .icono { display: none; }
+  .hoja tr { break-inside: avoid; }
+  .hoja tfoot { display: table-row-group; } /* o total, só no fim da última folha */
   .techo, nav, .sello, .botones, #avisos, .cabeza :is(.quieto, .acciones), .filtros, .pie-lista button { display: none !important; }
   html { background: none; font-size: 11px; }
   #app { display: block; }
   main { max-width: none; padding: 0; }
-  .cabeza { border-image: none !important; color: inherit !important; --suave: var(--suave-papel) !important; }
+  .solo-papel { display: block !important; }
+  .cabeza { margin: 0; border-image: none !important; color: inherit !important; --suave: var(--suave-papel) !important; }
   .tabla > .titulos, .pie-lista { position: static; }
   .fila { break-inside: avoid; }
 }
+/* Um relatório tem muitas colunas: a folha vai deitada. */
+@page informe { size: landscape; margin: 10mm; }
+@media print { .informe { page: informe; } }

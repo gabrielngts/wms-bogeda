@@ -1,4 +1,4 @@
-"""As 14 tabelas. Saldo e movimento só são escritos em stock/libro.py."""
+"""As 15 tabelas. Saldo e movimento só são escritos em stock/libro.py."""
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models import F, Q
@@ -343,6 +343,21 @@ class Registro(models.Model):
     class Meta:
         db_table = "registro"
         indexes = [models.Index(fields=["objeto", "objeto_id", "accion"], name="registro_objeto")]
+
+
+class Informe(models.Model):
+    """Um relatório que a pessoa ajustou e guardou. As peças da definição são as de informes/fuentes.py."""
+
+    empresa = ref(Empresa)
+    usuario = ref(Usuario)
+    nombre = models.TextField()
+    base = models.TextField()  # o pronto de onde nasceu
+    definicion = models.JSONField()
+    cambiado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "informe"
+        constraints = [models.UniqueConstraint(fields=["usuario", "nombre"], name="informe_nombre")]
 
 
 class Intento(models.Model):

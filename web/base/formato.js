@@ -33,6 +33,7 @@ export function leer(texto) {
 const DIA = 864e5, zona = { timeZone: 'America/Santiago' };
 const fHora = new Intl.DateTimeFormat('es-CL', { ...zona, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fDia = new Intl.DateTimeFormat(region, { ...zona, day: 'numeric', month: 'long' });
+const fMes = new Intl.DateTimeFormat(region, { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const fDiaAno = new Intl.DateTimeFormat(region, { ...zona, day: 'numeric', month: 'long', year: 'numeric' });
 const fClave = new Intl.DateTimeFormat('en-CA', zona);
 /** 2027-01-31, no fuso de Santiago. Datas assim se comparam como texto. */
@@ -51,6 +52,8 @@ export const diaSolo = (d) => dia(d + 'T12:00:00-04:00');
 /** «Hoy» no meio de uma frase. Um mês em inglês não perde a maiúscula. */
 export const enFrase = (texto) => (/\d/.test(texto) ? texto : texto.toLowerCase());
 export const corta = (d) => d.split('-').reverse().join('-');
+/** 2026-12-01 -> diciembre de 2026 */
+export const mes = (d) => fMes.format(new Date(d));
 
 export const ROL = { ADMIN: t('Administrador'), BODEGA: t('Bodega'), CONSULTA: t('Solo consulta') };
 export const TIPO = { ENTRADA: t('Entrada'), SALIDA: t('Salida'), TRASLADO: t('Traslado'), AJUSTE: t('Ajuste'), CONTEO: t('Conteo') };

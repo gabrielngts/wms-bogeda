@@ -29,25 +29,25 @@ function senal(hay) {
 
 /**
  * `callado`: pedido que o app faz sozinho, não abre a pergunta do PIN.
- * Com um FormData em `datos`, manda um arquivo.
+ * Com um FormData em `datos`, manda um arquivo. `archivo`: o que volta é um arquivo.
  */
-export async function api(metodo, ruta, datos, { callado = false, repetido = false } = {}) {
-  const op = { method: metodo, headers: { 'X-Idioma': idioma } }, archivo = datos instanceof FormData;
+export async function api(metodo, ruta, datos, { callado = false, repetido = false, archivo = false } = {}) {
+  const op = { method: metodo, headers: { 'X-Idioma': idioma } }, sube = datos instanceof FormData;
   // Outra aba pode ter entrado com outra pessoa: o servidor confere em nome de quem esta aba fala.
   if (estado.usuario) op.headers['X-Usuario'] = estado.usuario.id;
   if (metodo !== 'GET') {
-    if (!archivo) op.headers['Content-Type'] = 'application/json';
+    if (!sube) op.headers['Content-Type'] = 'application/json';
     op.headers['X-CSRFToken'] = galleta('csrftoken') || '';
-    op.body = archivo ? datos : JSON.stringify(datos || {});
+    op.body = sube ? datos : JSON.stringify(datos || {});
   }
   // Sinal fraco é pior que nenhum: sem limite, a tela ficaria esperando para sempre.
   const corte = new AbortController();
-  const reloj = setTimeout(() => corte.abort(), archivo ? 90e3 : metodo !== 'GET' ? 15e3 : red.sinSenal ? 4e3 : 10e3);
+  const reloj = setTimeout(() => corte.abort(), sube || archivo ? 90e3 : metodo !== 'GET' ? 15e3 : red.sinSenal ? 4e3 : 10e3);
   let r, cuerpo;
   try {
     r = await fetch('/api/' + ruta, { ...op, signal: corte.signal });
     // Página que não é do app (proxy caído, portal de wifi) conta como sem sinal.
-    cuerpo = r.status === 500 ? {} : await r.json();
+    cuerpo = r.status === 500 ? {} : r.ok && archivo ? await r.blob() : await r.json();
   } catch {
     senal(false);
     throw new Falla(
@@ -60,11 +60,11 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
   if (r.ok) return cuerpo;
   if (r.status === 423 && !callado) {
     await sesion.pedirPin(cuerpo.tiene_pin);
-    return api(metodo, ruta, datos, { repetido });
+    return api(metodo, ruta, datos, { repetido, archivo });
   }
   if (cuerpo.codigo === 'csrf' && !repetido) {
     await fetch('/api/yo').catch(() => {});
-    return api(metodo, ruta, datos, { callado, repetido: true });
+    return api(metodo, ruta, datos, { callado, repetido: true, archivo });
   }
   if (cuerpo.codigo === 'otro') {
     localStorage.removeItem('ultimo-usuario');
@@ -73,6 +73,13 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
   }
   if (r.status === 401) sesion.terminada();
   throw new Falla(cuerpo.error || t('Algo falló. Prueba de nuevo.'), r.status, cuerpo);
+}
+
+/** Baixa o arquivo pedindo como em qualquer tela: se falta o PIN ou o sinal, diz. */
+export async function bajar(ruta, nombre) {
+  const url = URL.createObjectURL(await api('GET', ruta, null, { archivo: true }));
+  Object.assign(document.createElement('a'), { href: url, download: nombre }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60e3);
 }
 
 export const enBodega = (ruta) =>

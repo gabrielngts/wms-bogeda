@@ -18,6 +18,13 @@ export const notaGuardado = (extra = '') => red.sinSenal
 export const filaQueSigue = (props, titulo, texto) => h(props.href ? 'a.fila' : 'button.fila', props,
   h('span.crece', null, !texto ? titulo : [h('b', null, titulo), h('small', null, texto)]), icono('sigue'));
 
+/** Leva a lista, com o que se busca e se filtra agora, ao relatório que a exporta. `filtros(filtro)`: os nomes de lá. */
+export const botonExportar = (informe, filtros) => h('a.boton', { href: '#/informes/' + informe, onclick: (ev) => {
+  const q = new URLSearchParams(location.hash.split('?')[1]), p = new URLSearchParams(filtros(q.get('filtro') || ''));
+  if (q.get('q')) p.set('q', q.get('q'));
+  ev.currentTarget.href = `#/informes/${informe}?${p}`;
+} }, icono('importar'), t('Exportar'));
+
 /**
  * O produto que vem no endereço (?agregar=12&factor=6), como ao voltar de criá-lo. Devolve [produto, fator] ou nada.
  * Tira do endereço: recarregar a página não pode somar de novo.

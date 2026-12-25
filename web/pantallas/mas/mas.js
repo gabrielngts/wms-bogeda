@@ -22,6 +22,7 @@ export async function mas({ q }) {
   }
   const administra = grupos().find((g) => g.enlaces.some(([ruta]) => ruta.startsWith('mas/')));
   return h('div', null, cabeza(t('Más'), { dibujo: 'mas' }),
+    h('section.solo-movil', null, h('div.lista', null, filaQueSigue({ href: '#/informes' }, t('Informes'), t('Ventas, stock y compras, para ver o llevar a Excel')))),
     administra && h('section', null, h('h2', null, empresa.nombre), h('div.lista', null,
       administra.enlaces.map(([ruta,, titulo, texto]) => filaQueSigue({ href: '#/' + ruta }, titulo, texto)))),
     h('section', null, h('h2', null, `${usuario.nombre} · ${ROL[usuario.rol]}`), h('div.lista', null,

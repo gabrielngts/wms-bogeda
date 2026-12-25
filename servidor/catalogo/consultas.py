@@ -1,9 +1,6 @@
 """A busca de produtos."""
-from ..nucleo.base import filas
+from ..nucleo.base import LIMPIO, SIN_TILDES, filas
 from ..stock.consultas import VENCE
-
-_LIMPIO = "translate(lower({}), 'áéíóúüñ', 'aeiouun')"
-_TILDES = str.maketrans("áéíóúüñ", "aeiouun")
 
 
 def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
@@ -16,9 +13,9 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
     elif filtro == "vence":
         donde.append(f"exists (select 1 from saldo s where s.producto_id = p.id and s.bodega_id = %(b)s and {VENCE})")
     if q:
-        campo = _LIMPIO.format("p.nombre || ' ' || p.sku || ' ' || p.categoria")
+        campo = LIMPIO.format("p.nombre || ' ' || p.sku || ' ' || p.categoria")
         palabras = []
-        for i, palabra in enumerate(q.lower().translate(_TILDES).split()[:6]):
+        for i, palabra in enumerate(q.lower().translate(SIN_TILDES).split()[:6]):
             p[f"w{i}"] = palabra
             palabras.append(f"position(%(w{i})s in {campo}) > 0")
         p["q"] = q

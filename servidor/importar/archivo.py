@@ -169,18 +169,3 @@ def no_negativo(n, nombre):
     if n < 0:
         raise Aviso(t("{nombre} es negativo", nombre=t(nombre)))
     return n
-
-
-def escribir(titulo, filas):
-    """Uma planilha nova, com a primeira linha em negrito."""
-    libro = openpyxl.Workbook()
-    s = libro.active
-    s.title = titulo
-    for f in filas:
-        s.append(f)
-    for celda in s[1]:
-        celda.font = openpyxl.styles.Font(bold=True)
-        s.column_dimensions[celda.column_letter].width = max(14, len(celda.value) + 4)
-    fuera = io.BytesIO()
-    libro.save(fuera)
-    return fuera.getvalue()

@@ -4,13 +4,14 @@ Nada é gravado até a pessoa ver o resumo e confirmar. O arquivo é lido de nov
 e o que se grava é sempre o que o servidor acabou de conferir, nunca o que a tela mandou de volta.
 """
 from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.urls import path
 
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, bodega_de, turno
 from ..nucleo.http import admin, ruta
 from ..nucleo.idioma import t, usar_el_de
+from ..nucleo.planilla import descargar
 from ..nucleo.validar import Aviso
 from . import archivo, productos, ventas
 
@@ -64,10 +65,7 @@ def planilla(request, tipo):
         raise Http404
     usar_el_de(request)
     de, (columnas, *filas) = TIPOS[tipo], TIPOS[tipo].EJEMPLO
-    r = HttpResponse(archivo.escribir(t(de.TITULO), [[t(de.CAMPOS[k][0]) for k in columnas], *filas]),
-                     content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    r["Content-Disposition"] = f'attachment; filename="{tipo}.xlsx"'
-    return r
+    return descargar("xlsx", t(de.TITULO), [t(de.CAMPOS[k][0]) for k in columnas], ["texto"] * len(columnas), filas)
 
 
 rutas = [

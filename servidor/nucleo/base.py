@@ -26,6 +26,11 @@ class Json(json.JSONEncoder):
         return super().default(o)
 
 
+# Para comparar o que se escreve sem acento, com o de cada idioma: em SQL e em Python.
+LIMPIO = "translate(lower({}), 'áéíóúüñàâãêôõç', 'aeiouunaaaeooc')"
+SIN_TILDES = str.maketrans("áéíóúüñàâãêôõç", "aeiouunaaaeooc")
+
+
 def filas(sql, **p):
     """Uma consulta escrita à mão. Cada linha vira um dicionário."""
     with connection.cursor() as c:

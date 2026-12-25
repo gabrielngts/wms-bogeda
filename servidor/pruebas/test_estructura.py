@@ -10,11 +10,11 @@ SERVIDOR = Path(__file__).resolve().parent.parent
 WEB = SERVIDOR.parent / "web"
 # Cada área só usa as que estão antes dela. Na web, cada pasta.
 ORDEN_WEB = ["base", "local", "lector", "marco", "pantallas"]
-ORDEN = ["nucleo", "stock", "conteo", "catalogo", "importar", "cuentas", "aparato"]
+ORDEN = ["nucleo", "stock", "conteo", "catalogo", "importar", "informes", "cuentas", "aparato"]
 ABIERTAS = {"yo", "entrar", "salir", "crear_cuenta"}
 SOLO_LECTURA = {  # também para quem só consulta
     "ver_productos", "ver_producto", "ver_historial", "ver_codigo", "ver_categorias", "ver_pasillos", "inicio",
-    "sincronizar", "desbloquear", "cambiar_yo"}
+    "sincronizar", "desbloquear", "cambiar_yo", "ver_informes", "ver_informe", "bajar_informe"}
 
 
 def _importa(archivo):

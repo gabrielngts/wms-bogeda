@@ -7,7 +7,7 @@ import { cabeza, listaFiltrada, listaLarga, vacio } from '../../base/partes.js';
 import { api } from '../../base/servidor.js';
 import { conRespaldo } from '../../local/ciclo.js';
 import { abiertosDeAqui } from '../../local/cola.js';
-import { tablaDocs } from '../comun.js';
+import { botonExportar, tablaDocs } from '../comun.js';
 
 const ESTADOS = ['pendientes', 'revisar']; // os outros filtros são tipos de documento
 const filtros = () => [['', t('Todos')], estado.empresa.usa_pedidos && ['pendientes', t('Pendientes')], ['revisar', t('Por revisar')], ['ENTRADA', t('Entradas')],
@@ -34,6 +34,8 @@ function lista(texto, filtro) {
   return listaLarga(traer, pendientes ? fila : porDia, () => nada(texto, filtro), nodo, ['documento', 'documentos']);
 }
 
-export const documentos = async ({ q }) => h('div', null, cabeza(t('Documentos'), { dibujo: 'documentos' }), await listaFiltrada({
+export const documentos = async ({ q }) => h('div', null, cabeza(t('Documentos'), {
+  dibujo: 'documentos', acciones: botonExportar('documentos', (f) => (f === 'pendientes' ? { estado: 'PENDIENTE', periodo: '' } : f === 'revisar' ? { ver: f, periodo: '' } : { tipo: f })),
+}), await listaFiltrada({
   ruta: 'documentos', q, filtros: filtros(), marcador: t('Número, contacto o factura'), nombre: t('Buscar documentos'), mostrar: lista,
 }));
