@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from servidor import motor
-from servidor.models import Bodega, Codigo, Contacto, Empresa, Producto, ProductoBodega, Usuario
+from servidor.models import Bodega, Codigo, Contacto, Empresa, Producto, ProductoBodega, Saldo, Usuario
 
 # nome, categoria, preço com IVA, custo, local, mínimo, máximo, saída por dia
 PRODUCTOS = [
@@ -74,7 +74,7 @@ class Command(BaseCommand):
             lineas = []
             for p, _, _, ritmo in filas:
                 n = azar.randint(0, ritmo * 2)
-                hay = motor._total(p, central.pk)
+                hay = sum(s.cantidad for s in Saldo.objects.filter(producto=p, bodega=central))
                 if 0 < n <= hay:
                     lineas.append({"producto": p.pk, "cantidad": n})
             if lineas:

@@ -1,4 +1,4 @@
-# Bodega · etapa 1
+# Bodega · etapa 2
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. A tela está em espanhol.
 
@@ -10,10 +10,16 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Ajuste com motivo, anulação, devolução de cliente, histórico de cada produto.
 - Várias bodegas, fornecedores, clientes, usuários e opções da empresa.
 - Leitor USB ou Bluetooth, porque ele funciona como teclado.
+- Câmera do celular como leitor, uma leitura só ou várias seguidas.
+- Uso sem sinal: entrada, salida e conteo ficam guardados no aparelho e sobem sozinhos, uma vez só, quando a internet volta. O que o servidor não aceita fica à vista, com o motivo.
+- Conteo da bodega inteira, de uma categoria ou de um pasillo. Várias pessoas ao mesmo tempo, sem ver o número do sistema, e sem parar de vender.
+- Importar de Excel ou CSV: produtos com stock inicial, ou as vendas do dia de outro sistema. Até 5.000 linhas por arquivo.
 
 ## O que ainda não existe
 
-Câmera como leitor, uso sem internet, importar Excel e contagem são da etapa 2. Pedido, traslado, lote na tela e recebimento com avaria são da etapa 3. Listas, consultor e etiquetas são da etapa 4. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use o comando `changepassword`, mais abaixo.
+Pedido, traslado, lote na tela e recebimento com avaria são da etapa 3. Listas, consultor e etiquetas são da etapa 4. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use o comando `changepassword`, mais abaixo.
+
+**Precisa de sinal:** ajuste, criar produto, fechar o conteo e importar. **Não entra em conteo ainda:** produto controlado por lote.
 
 ## Instalar no seu computador
 
@@ -62,24 +68,37 @@ python manage.py runserver
 
 Abra http://localhost:8000. O `demo` é opcional: cria uma ferretería com 30 dias de movimento e mostra o correo e a clave na tela.
 
-**No celular, na mesma rede Wi-Fi:** rode `python manage.py runserver 0.0.0.0:8000` e abra `http://IP-DO-PC:8000`. Use só com `DESARROLLO=1`, na sua rede.
+**No celular, na mesma rede Wi-Fi:** rode `python manage.py runserver 0.0.0.0:8000` e abra `http://IP-DO-PC:8000`. Use só com `DESARROLLO=1`, na sua rede. Assim a câmera e o uso sem sinal **não funcionam**: o navegador do celular só libera os dois com HTTPS.
+
+## Instalar no celular
+
+Precisa do app na internet, com HTTPS (veja mais abaixo). Abra o endereço no celular e entre na conta com sinal pelo menos uma vez.
+
+- Android, no Chrome: menu ⋮ > *Instalar aplicación*.
+- iPhone, no Safari: compartilhar > *Agregar a inicio*.
+
+Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está guardado nele.
 
 ## Comandos
 
 | Comando | Faz |
 |---|---|
-| `python manage.py test servidor.pruebas` | Roda os testes |
+| `python manage.py test servidor.pruebas servidor.pruebas_uso` | Roda os testes |
 | `python manage.py auditoria` | Confere que o saldo é a soma dos movimentos. Agende para toda noite |
 | `python manage.py demo` | Cria a empresa de exemplo |
 | `python manage.py changepassword CORREO` | Troca a senha de um usuário |
 | `python manage.py clearsessions` | Limpa sessões vencidas |
+
+## Atualizar da etapa 1
+
+Faça um backup do banco. Troque os arquivos e rode `pip install -r requirements.txt` e `python manage.py migrate`. Os dados continuam lá. Reinicie o servidor.
 
 ## Colocar na internet
 
 1. Servidor Linux com PostgreSQL e um domínio.
 2. No `.env`: `DESARROLLO=0`, `DOMINIO=app.seudominio.cl` e uma `CLAVE_SECRETA` nova.
 3. `gunicorn servidor.wsgi -w 3 -b 127.0.0.1:8000`
-4. Na frente, nginx ou Caddy com HTTPS. Ele precisa enviar `Host` e `X-Forwarded-Proto`, e apagar o `X-Forwarded-Proto` que vier de fora. Sem HTTPS o login não funciona, de propósito.
+4. Na frente, nginx ou Caddy com HTTPS. Ele precisa enviar `Host` e `X-Forwarded-Proto`, e apagar o `X-Forwarded-Proto` que vier de fora. Sem HTTPS o login não funciona, de propósito. No nginx, ponha `client_max_body_size 6m;`: o normal é 1 MB e uma planilha grande passa disso.
 5. Backup do banco todo dia, fora do servidor. Teste a restauração.
 
 **Antes de abrir ao público:** qualquer pessoa pode criar conta e não há limite de contas por endereço. Coloque esse limite no nginx ou no Caddy.
@@ -88,20 +107,26 @@ Abra http://localhost:8000. O `demo` é opcional: cria uma ferretería com 30 di
 
 ```
 servidor/
-  models.py      as 12 tabelas
+  models.py      as tabelas
   motor.py       o único lugar que muda saldo e custo
+  conteo.py      abrir, contar, comparar e fechar
+  importar.py    leitura de Excel e CSV
   listas.py      consultas de leitura
   api.py         endereços, permissões e respostas
   validar.py     leitura do que chega de fora
   rut.py         valida RUT
   config.py      ajustes
-  pruebas.py     testes
+  pruebas.py, pruebas_uso.py   testes
 web/
   app.js         navegação, PIN e atalhos
   piezas.js      peças comuns
   buscador.js    leitor de código e busca
+  camara.js      câmera como leitor
+  local.js       o que fica no aparelho e a fila sem sinal
+  sw.js          abre o app sem sinal
+  lib/           leitor de código de terceiros (zxing-wasm, licença junto)
   pantallas/     uma tela por arquivo
   estilo.css
 ```
 
-Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F10` registra, `Esc` cancela.
+Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F8` contar, `F10` registra, `Esc` cancela.

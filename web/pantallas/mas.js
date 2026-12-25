@@ -1,6 +1,7 @@
 // Minha conta, empresa, bodegas, contatos e usuários.
-import { api, avisar, cabeza, cuando, elegir, esAdmin, estado, formulario, h, icono, mueve } from '../piezas.js';
+import { api, avisar, cabeza, cuando, elegir, esAdmin, estado, formulario, h, icono, mueve, num } from '../piezas.js';
 import { empezar, salir } from '../app.js';
+import { ciclo, conRespaldo, guardarPin, local } from '../local.js';
 
 const ROL = { ADMIN: 'Administrador', BODEGA: 'Bodega', CONSULTA: 'Solo consulta' };
 
@@ -14,6 +15,7 @@ export async function mas({ q }) {
   return h('div', null, cabeza('Más'),
     (mueve() || esAdmin()) && h('section', null, h('h2', null, estado.empresa.nombre), h('div.lista', null,
       mueve() && enlace('#/mas/contactos', 'Proveedores y clientes', 'A quién le compras y a quién le vendes'),
+      esAdmin() && enlace('#/mas/importar', 'Importar desde Excel', 'Productos con su stock, o las ventas del día'),
       esAdmin() && enlace('#/mas/bodegas', 'Bodegas', 'Los lugares donde guardas productos'),
       esAdmin() && enlace('#/mas/usuarios', 'Usuarios', 'Quién entra y qué puede hacer'),
       esAdmin() && enlace('#/mas/empresa', 'Empresa y opciones', 'Datos, ventas sin stock, ajustes y bloqueo'))),
@@ -24,10 +26,11 @@ export async function mas({ q }) {
 }
 
 async function pin() {
+  let nuevo;
   const yo = await formulario(estado.usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN',
     [{ k: 'pin', nombre: 'PIN de 4 números', tipo: 'password', teclado: 'numeric', maximo: 4, auto: 'new-password' }], null,
-    (d) => api('PATCH', 'yo', d));
-  if (yo) { empezar(yo); avisar('PIN guardado.'); }
+    (d) => { nuevo = d.pin; return api('PATCH', 'yo', d); });
+  if (yo) { await guardarPin(nuevo); empezar(yo); avisar('PIN guardado.'); }
 }
 async function clave() {
   const yo = await formulario('Cambiar clave', [
@@ -46,6 +49,7 @@ async function cadastro({ titulo, ruta, uno, campos, fila }) {
     const g = await formulario(x ? x.nombre : uno, campos(x), x, (d) => api(x ? 'PATCH' : 'POST', ruta + (x ? '/' + x.id : ''), d));
     if (!g) return;
     avisar('Guardado.');
+    ciclo({ contactos: true });
     // Nome da empresa, da bodega ou permissão podem ter mudado: recarrega a moldura.
     empezar(await api('GET', 'yo'));
   };
@@ -108,9 +112,11 @@ export async function empresa() {
   const opciones = [
     { k: 'vende_sin_stock', nombre: 'Vender sin stock', si_no: true, ayuda: 'La salida pasa aunque no alcance y el stock queda en negativo. Sirve si registras la compra después.' },
     { k: 'bodega_ajusta', nombre: 'Bodega puede ajustar', si_no: true, ayuda: 'Los usuarios de bodega corrigen el stock sin pedir permiso. Cada ajuste queda con su nombre.' },
+    { k: 'tolerancia_conteo', nombre: 'Al contar, volver a contar si la diferencia pasa de', numero: true, ayuda: 'Con 0, toda diferencia se cuenta dos veces antes de cerrar.' },
     { k: 'minutos_bloqueo', nombre: 'Pedir PIN después de', opciones: [[0, 'Nunca'], [5, '5 minutos'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [240, '4 horas']] },
   ];
-  if (!opciones[2].opciones.some(([m]) => m === e.minutos_bloqueo)) opciones[2].opciones.push([e.minutos_bloqueo, `${e.minutos_bloqueo} minutos`]);
+  const minutos = opciones.at(-1).opciones;
+  if (!minutos.some(([m]) => m === e.minutos_bloqueo)) minutos.push([e.minutos_bloqueo, `${e.minutos_bloqueo} minutos`]);
   const abrir = (titulo, campos) => async () => {
     if (!await formulario(titulo, campos, e, (d) => api('PATCH', 'empresa', d))) return;
     avisar('Guardado.');
@@ -123,14 +129,15 @@ export async function empresa() {
       h('div.papel', null, datos.map((c) => fila(c.nombre, e[c.k] || 'sin completar')))),
     h('section', null, h('h2', null, 'Opciones', h('button.quieto', { type: 'button', onclick: abrir('Opciones', opciones) }, 'Cambiar')),
       h('div.papel', null, fila('Vender sin stock', si(e.vende_sin_stock)), fila('Bodega puede ajustar', si(e.bodega_ajusta)),
-        fila('Pedir PIN después de', opciones[2].opciones.find(([m]) => m === e.minutos_bloqueo)[1]))));
+        fila('Volver a contar si la diferencia pasa de', num(e.tolerancia_conteo)),
+        fila('Pedir PIN después de', minutos.find(([m]) => m === e.minutos_bloqueo)[1]))));
 }
 
 // ------------------------------------------------------------ escolher contato
 
 /** Select de fornecedor ou cliente, com a opção de criar um na hora. */
 export async function elegirContacto(rol, valor) {
-  const { filas } = await api('GET', 'contactos?tipo=' + rol);
+  const { filas } = await conRespaldo(() => api('GET', 'contactos?tipo=' + rol), () => ({ filas: local.contactos.filter((c) => c['es_' + rol]) }));
   const s = elegir([['', rol === 'cliente' ? 'Sin cliente' : 'Sin proveedor'], ...filas.map((c) => [c.id, c.nombre]), ['nuevo', `+ Crear ${rol}…`]],
     filas.some((c) => String(c.id) === String(valor)) ? valor : '');
   let antes = s.value;
@@ -142,6 +149,7 @@ export async function elegirContacto(rol, valor) {
       [{ k: 'nombre', nombre: 'Nombre', maximo: 120 }, { k: 'rut', nombre: 'RUT (opcional)', maximo: 20 }], null,
       (d) => api('POST', 'contactos', { ...d, ['es_' + rol]: true }));
     if (!c) return;
+    local.contactos.push(c);
     s.insertBefore(h('option', { value: c.id }, c.nombre), s.lastElementChild);
     s.value = antes = String(c.id);
     s.dispatchEvent(new Event('change'));

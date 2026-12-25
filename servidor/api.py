@@ -1,5 +1,6 @@
 """Os endereços do app. Aqui se lê o pedido, se confere permissão e se monta a resposta.
 Regra de estoque fica em motor.py; SQL de leitura fica em listas.py."""
+import hashlib
 import json
 import mimetypes
 import time
@@ -13,13 +14,13 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import path
 from django.utils import timezone
 
-from . import listas, motor, rut
+from . import conteo, importar, listas, motor, rut
 from . import validar as v
 from .models import (
     Bodega, Codigo, Contacto, Documento, Empresa, Movimiento, Producto, ProductoBodega,
@@ -51,11 +52,11 @@ def _json(datos, estado=200):
     return r
 
 
-def solo(*roles, abierta=False, sin_bloqueo=False):
-    """Quem pode usar o endereço. Sem este decorador, qualquer usuário que entrou."""
+def solo(*roles, abierta=False, sin_bloqueo=False, callado=False):
+    """Quem pode chamar. `callado`: o aparelho pede sozinho, então não conta como atividade da pessoa."""
 
     def marca(f):
-        f.roles, f.abierta, f.sin_bloqueo = roles, abierta, sin_bloqueo
+        f.roles, f.abierta, f.sin_bloqueo, f.callado = roles, abierta, sin_bloqueo, callado
         return f
 
     return marca
@@ -68,7 +69,7 @@ def ruta(**metodos):
             return _json({"error": "Método no permitido."}, 405)
         try:
             if not getattr(f, "abierta", False):
-                _entro(request, getattr(f, "sin_bloqueo", False))
+                _entro(request, getattr(f, "sin_bloqueo", False), getattr(f, "callado", False))
                 roles = getattr(f, "roles", ())
                 if roles and request.user.rol not in roles:
                     raise Aviso("No tienes permiso para hacer esto.", 403)
@@ -85,17 +86,26 @@ def ruta(**metodos):
 
 
 def _cuerpo(request):
+    archivo = None
     try:
-        datos = json.loads(request.body or b"{}")
+        if request.content_type == "multipart/form-data":
+            archivo = request.FILES.get("archivo")
+            datos = json.loads(request.POST.get("datos") or "{}")
+        else:
+            datos = json.loads(request.body or b"{}")
         json.dumps(datos, ensure_ascii=False).encode()  # metade de emoji não é texto válido
     except ValueError:
         datos = None
     if not isinstance(datos, dict):
         raise Aviso("No se entendió el pedido.")
+    if archivo:
+        datos["archivo"] = archivo
+    else:
+        datos.pop("archivo", None)
     return datos
 
 
-def _entro(request, sin_bloqueo):
+def _entro(request, sin_bloqueo, callado=False):
     if not request.user.is_authenticated:
         raise Aviso("Vuelve a entrar.", 401, "entrar")
     if sin_bloqueo:
@@ -104,7 +114,7 @@ def _entro(request, sin_bloqueo):
     visto = request.session.get("visto", 0)
     if minutos and ahora - visto > minutos * 60:
         raise Aviso("La sesión está bloqueada.", 423, "pin", tiene_pin=bool(request.user.pin))
-    if ahora - visto > 30:
+    if ahora - visto > 30 and not callado:
         request.session["visto"] = ahora
 
 
@@ -184,9 +194,12 @@ def sin_csrf(request, reason=""):
 
 def _yo(request):
     get_token(request)
-    u = request.user
-    if not u.is_authenticated:
+    if not request.user.is_authenticated:
         return {"usuario": None}
+    return _quien(request.user)
+
+
+def _quien(u):
     e = u.empresa
     return {
         "usuario": {"id": u.pk, "nombre": u.nombre, "email": u.email, "rol": u.rol,
@@ -197,6 +210,7 @@ def _yo(request):
         "bodegas": list(
             Bodega.objects.filter(empresa=e, activa=True, tipo=Bodega.NORMAL).values("id", "nombre")
         ),
+        "conteos": _conteos_abiertos(u),
     }
 
 
@@ -305,6 +319,22 @@ def cambiar_yo(request, datos):
     return _yo(request)
 
 
+@solo(callado=True)
+def sincronizar(request, datos):
+    """O que o aparelho guarda para trabalhar sem sinal. `desde` é a versão que ele já tem."""
+    desde, u = v.entero(datos.get("desde") or 0, "la versión"), request.user
+    # Lê a versão antes dos produtos: o que mudar no meio volta de novo na próxima, nunca se perde.
+    version = Empresa.objects.values_list("version", flat=True).get(pk=u.empresa_id)
+    completo = desde == 0 or desde > version  # maior que a do servidor: voltou um backup
+    productos = listas.para_el_aparato(u.empresa_id, -1 if completo else desde)
+    r = {"version": version, "completo": completo, "ahora": timezone.now().timestamp(), "yo": _quien(u),
+         "productos": [_ver_costo(u, p) for p in productos]}
+    if u.rol != CONSULTA and datos.get("contactos"):
+        r["contactos"] = list(Contacto.objects.filter(empresa_id=u.empresa_id, activo=True)
+                              .values("id", "nombre", "es_proveedor", "es_cliente")[:2000])
+    return r
+
+
 # ---------------------------------------------------------------- inicio
 
 
@@ -325,7 +355,8 @@ def inicio(request, datos):
     r = listas.pendientes(b.empresa_id, b.pk)
     r["ultimos"] = []
     if request.user.rol != CONSULTA:
-        docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION")
+        docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION").exclude(
+            tipo=Documento.CONTEO, estado__in=[Documento.PENDIENTE, Documento.ANULADO])
         r["ultimos"] = [_fila_doc(d, request.user) for d in _para_lista(docs)[:5]]
     return r
 
@@ -380,10 +411,20 @@ def ver_historial(request, datos, pk):
     return _con_mas([_ver_costo(request.user, f) for f in filas])
 
 
+def _mismo_codigo(codigo):
+    """UPC de 12 números e EAN de 13 com zero na frente são o mesmo. Cada leitor entrega de um jeito."""
+    if codigo.isascii() and codigo.isdigit():
+        if len(codigo) == 12:
+            return [codigo, "0" + codigo]
+        if len(codigo) == 13 and codigo[0] == "0":
+            return [codigo, codigo[1:]]
+    return [codigo]
+
+
 def ver_codigo(request, datos, codigo):
     e = request.user.empresa_id
     codigo = v.texto(codigo, "el código", 60, obligatorio=True)
-    c = Codigo.objects.filter(empresa_id=e, codigo=codigo).select_related("producto").first()
+    c = Codigo.objects.filter(empresa_id=e, codigo__in=_mismo_codigo(codigo)).select_related("producto").first()
     p = c.producto if c else Producto.objects.filter(empresa_id=e, sku__iexact=codigo).first()
     if not p:
         raise Aviso(f"El código {codigo} no está registrado.", 404, "codigo_nuevo")
@@ -482,20 +523,21 @@ def _sku_libre(empresa_id):
 @solo(ADMIN, BODEGA)
 def crear_producto(request, datos):
     with transaction.atomic():
-        empresa = Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        empresa = motor.turno(request.user)
         cambios = _datos_producto(request, datos)
         p = Producto(empresa=empresa, **cambios)
         p.sku = p.sku or _sku_libre(empresa.pk)
         p.save()
         _guardar_codigos(request, p, datos.get("codigos") or [])
         _guardar_lugar(request, p, datos)
+        motor.tocar(empresa, [p.pk])
     return _ficha(request, p), 201
 
 
 @solo(ADMIN, BODEGA)
 def cambiar_producto(request, datos, pk):
     with transaction.atomic():
-        Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        empresa = motor.turno(request.user)
         p = _mio(Producto, request, pk, "Ese producto")
         cambios = _datos_producto(request, datos, p)
         if "activo" in datos:
@@ -510,6 +552,7 @@ def cambiar_producto(request, datos, pk):
         if "codigos" in datos:
             _guardar_codigos(request, p, datos["codigos"] or [])
         _guardar_lugar(request, p, datos)
+        motor.tocar(empresa, [p.pk])
     return _ficha(request, p)
 
 
@@ -532,7 +575,7 @@ def _fila_doc(d, usuario):
     signo = {"ENTRADA": 1, "SALIDA": -1}.get(d.tipo)
     if signo:
         cantidad = signo * sum(x.hecha for x in lineas)
-    elif d.motivo == "ANULACION":
+    elif d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         cantidad = None
     else:
         cantidad = sum(x.hecha - (x.sistema or 0) for x in lineas)
@@ -542,6 +585,8 @@ def _fila_doc(d, usuario):
         "contacto": d.contacto.nombre if d.contacto else None, "quien": d.creado_por.nombre,
         "cantidad": cantidad, "productos": len(lineas),
         "resumen": lineas[0].producto.nombre if len(lineas) == 1 else None,
+        "diferencias": sum(conteo.contado(x) != x.sistema for x in lineas)
+        if d.tipo == Documento.CONTEO and d.estado == Documento.CERRADO else None,
     }
 
 
@@ -550,7 +595,7 @@ def ver_documentos(request, datos):
     docs = Documento.objects.filter(empresa_id=request.user.empresa_id)
     if datos.get("filtro") == "revisar":
         docs = docs.filter(revisar=True)
-    if datos.get("tipo") in ("ENTRADA", "SALIDA", "AJUSTE"):
+    if datos.get("tipo") in ("ENTRADA", "SALIDA", "AJUSTE", "CONTEO"):
         docs = docs.filter(tipo=datos["tipo"])
     q = v.texto(datos.get("q"), "la búsqueda", 60)
     if q:
@@ -577,7 +622,7 @@ def _documento(request, d):
         lineas.append(_ver_costo(u, {
             "producto": x.producto_id, "nombre": x.producto.nombre, "sku": x.producto.sku,
             "unidad": x.producto.unidad, "lote": x.lote, "vencimiento": x.vencimiento,
-            "hecha": x.hecha, "sistema": x.sistema, "precio": x.precio, "costo": x.costo,
+            "hecha": conteo.contado(x), "sistema": x.sistema, "precio": x.precio, "costo": x.costo,
             "devuelto": devuelto.get(x.producto_id, 0),
         }))
     total = sum(round(x.hecha * x.precio) for x in d.lineas.all())
@@ -596,7 +641,7 @@ def _documento(request, d):
 
 
 def _se_anula(u, d):
-    if d.estado != Documento.CERRADO or d.motivo == "ANULACION":
+    if d.estado != Documento.CERRADO or d.motivo == "ANULACION" or d.tipo == Documento.CONTEO:
         return False
     return u.es_admin or (
         d.creado_por_id == u.pk and timezone.localdate(d.cerrado) == timezone.localdate()
@@ -638,6 +683,114 @@ def anular_documento(request, datos, pk):
 def devolver_documento(request, datos, pk):
     d, nuevo = motor.devolver(request.user, pk, datos)
     return _documento(request, d), 201 if nuevo else 200
+
+
+# ---------------------------------------------------------------- contagem
+
+
+def _conteos_abiertos(u):
+    if u.rol == CONSULTA:
+        return []
+    docs = Documento.objects.filter(empresa_id=u.empresa_id, tipo=Documento.CONTEO, estado=Documento.PENDIENTE)
+    return [_conteo(d) for d in docs.select_related("creado_por", "bodega").annotate(n=Count("lineas"))]
+
+
+def _conteo(d):
+    return {"id": d.pk, "uid": str(d.uid), "numero": d.numero, "bodega": d.bodega_id, "alcance": d.motivo,
+            "valor": d.nota, "estado": d.estado, "quien": d.creado_por.nombre, "fecha": d.fecha,
+            "contados": d.n if hasattr(d, "n") else d.lineas.count()}
+
+
+@solo(ADMIN, BODEGA)
+def ver_conteos(request, datos):
+    return {"filas": _conteos_abiertos(request.user)}
+
+
+@solo(ADMIN, BODEGA)
+def abrir_conteo(request, datos):
+    return _conteo_con_lineas(request, conteo.abrir(request.user, datos)), 201
+
+
+def _conteo_con_lineas(request, d):
+    """Contagem cega: aqui não sai nenhum saldo do sistema."""
+    return {**_conteo(d), "puede_cerrar": conteo.puede_cerrar(request.user),
+            "se_descarta": request.user.es_admin or d.creado_por_id == request.user.pk,
+            "lineas": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad,
+                        "cantidad": conteo.contado(x), "segunda": x.segunda is not None,
+                        "quien": x.contado_por.nombre, "contado_en": x.contado_en}
+                       for x in d.lineas.select_related("producto", "contado_por").order_by("-contado_en")]}
+
+
+@solo(ADMIN, BODEGA)
+def ver_conteo(request, datos, pk):
+    return _conteo_con_lineas(request, conteo.buscar(request.user, pk, abierto=False))
+
+
+@solo(ADMIN, BODEGA)
+def contar(request, datos, pk):
+    return {"lineas": conteo.contar(request.user, pk, datos)}
+
+
+@solo(ADMIN, BODEGA)
+def revisar_conteo(request, datos, pk):
+    """Quem pode fechar vê os números. Quem só conta vê apenas o que falta contar de novo."""
+    u = request.user
+    d = conteo.buscar(u, pk)
+    filas = conteo.diferencias(u.empresa, d)
+    r = {**_conteo(d), "puede_cerrar": conteo.puede_cerrar(u),
+         "recontar": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad}
+                      for x, _, _, otra in filas if otra]}
+    if not r["puede_cerrar"]:
+        return r
+    faltan = listas.no_contados(d)
+    r.update(
+        tolerancia=u.empresa.tolerancia_conteo, cuadran=sum(not dif for _, _, dif, _ in filas),
+        vistas={x.producto_id: dif for x, _, dif, _ in filas},
+        diferencias=[{"producto": x.producto_id, "nombre": x.producto.nombre, "sistema": s,
+                      "contado": conteo.contado(x), "diferencia": dif, "recontar": otra,
+                      "quien": x.contado_por.nombre} for x, s, dif, otra in filas if dif],
+        no_contados=len(faltan), ejemplos=[f["nombre"] for f in faltan[:200]],
+    )
+    if u.es_admin:
+        r["valor"] = round(sum(dif * x.producto.costo for x, _, dif, _ in filas))
+    return r
+
+
+@solo(ADMIN, BODEGA)
+def cerrar_conteo(request, datos, pk):
+    return _documento(request, conteo.cerrar(request.user, pk, datos))
+
+
+@solo(ADMIN, BODEGA)
+def descartar_conteo(request, datos, pk):
+    return _conteo(conteo.descartar(request.user, pk))
+
+
+def ver_pasillos(request, datos):
+    b = _bodega_actual(request, datos)
+    return {"filas": listas.pasillos(b.empresa_id, b.pk)}
+
+
+# ---------------------------------------------------------------- importar
+
+
+@solo(ADMIN)
+def importar_excel(request, datos):
+    r = importar.importar(request.user, datos)
+    if r["hecho"]:
+        _anotar(request, "importar", request.user.empresa,
+                despues={k: r.get(k) for k in ("correctos", "total_problemas", "documentos")} | {"tipo": datos["tipo"]})
+    return r
+
+
+def planilla(request, tipo):
+    """Exemplo para baixar. Não tem dado de ninguém, por isso não pede sessão."""
+    if tipo not in importar.CAMPOS:
+        raise Http404
+    r = HttpResponse(importar.planilla(tipo),
+                     content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    r["Content-Disposition"] = f'attachment; filename="{tipo}.xlsx"'
+    return r
 
 
 # ---------------------------------------------------------------- cadastros
@@ -797,7 +950,7 @@ def cambiar_usuario(request, datos, pk):
 
 
 CAMPOS_EMPRESA = ("nombre", "rut", "giro", "direccion", "comuna", "vende_sin_stock",
-                  "bodega_ajusta", "minutos_bloqueo")
+                  "bodega_ajusta", "tolerancia_conteo", "minutos_bloqueo")
 
 
 @solo(ADMIN)
@@ -818,6 +971,8 @@ def cambiar_empresa(request, datos):
     for campo in ("vende_sin_stock", "bodega_ajusta"):
         if campo in datos:
             c[campo] = v.si_no(datos[campo], campo)
+    if "tolerancia_conteo" in datos:
+        c["tolerancia_conteo"] = v.numero(datos["tolerancia_conteo"] or 0, "la tolerancia")
     if "minutos_bloqueo" in datos:
         c["minutos_bloqueo"] = v.entero(datos["minutos_bloqueo"], "los minutos")
         if c["minutos_bloqueo"] > 1440:
@@ -830,30 +985,41 @@ def cambiar_empresa(request, datos):
 
 
 _archivos = {}
-CSP = ("default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
-       "form-action 'self'; frame-ancestors 'none'")
+# wasm-unsafe-eval: só para o leitor de código dos aparelhos que não têm um próprio (iPhone).
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+TIPOS = {".js": "text/javascript", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm"}
 
 
 def _cargar():
-    _archivos.clear()
+    """Monta tudo à parte e troca de uma vez: outro pedido nunca vê a lista pela metade."""
+    global _archivos
+    r = {}
     for f in settings.WEB.rglob("*"):
         if f.is_file():
-            tipo = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-            if f.suffix == ".js":
-                tipo = "text/javascript"
-            _archivos[f.relative_to(settings.WEB).as_posix()] = (f.read_bytes(), tipo)
+            tipo = TIPOS.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+            r[f.relative_to(settings.WEB).as_posix()] = (f.read_bytes(), tipo)
+    # O sw.js recebe a lista de arquivos e uma versão que muda sozinha quando qualquer um deles muda.
+    crudo, tipo = r["sw.js"]
+    version = hashlib.sha256(b"".join(n.encode() + c for n, (c, _) in sorted(r.items()))).hexdigest()[:12]
+    guarda = ["/"] + ["/" + n for n in sorted(r) if n not in ("sw.js", "index.html") and not n.startswith("lib/")]
+    crudo = crudo.replace(b"__VERSION__", version.encode()).replace(b"['__ARCHIVOS__']", json.dumps(guarda).encode())
+    r["sw.js"] = (crudo, tipo)
+    _archivos = r
 
 
 def web(request, archivo="index.html"):
     """Serve a pasta web da memória. Só entrega o que existe nela."""
     if settings.DEBUG or not _archivos:
         _cargar()
-    if archivo not in _archivos or request.method not in ("GET", "HEAD"):
+    archivos = _archivos
+    if archivo not in archivos or request.method not in ("GET", "HEAD"):
         raise Http404
-    contenido, tipo = _archivos[archivo]
+    contenido, tipo = archivos[archivo]
     r = HttpResponse(contenido, content_type=f"{tipo}; charset=utf-8" if "text" in tipo else tipo)
     r["Cache-Control"] = "no-cache"
     r["Content-Security-Policy"] = CSP
+    r["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     return r
 
 
@@ -873,6 +1039,16 @@ urlpatterns = [
     path("api/documentos/<int:pk>", ruta(GET=ver_documento, PATCH=cambiar_documento)),
     path("api/documentos/<int:pk>/anular", ruta(POST=anular_documento)),
     path("api/documentos/<int:pk>/devolver", ruta(POST=devolver_documento)),
+    path("api/sync", ruta(GET=sincronizar)),
+    path("api/conteos", ruta(GET=ver_conteos, POST=abrir_conteo)),
+    path("api/conteos/<int:pk>", ruta(GET=ver_conteo)),
+    path("api/conteos/<int:pk>/contar", ruta(POST=contar)),
+    path("api/conteos/<int:pk>/revision", ruta(GET=revisar_conteo)),
+    path("api/conteos/<int:pk>/cerrar", ruta(POST=cerrar_conteo)),
+    path("api/conteos/<int:pk>/descartar", ruta(POST=descartar_conteo)),
+    path("api/pasillos", ruta(GET=ver_pasillos)),
+    path("api/importar", ruta(POST=importar_excel)),
+    path("api/planilla/<slug:tipo>.xlsx", planilla),
     path("api/contactos", ruta(GET=ver_contactos, POST=crear_contacto)),
     path("api/contactos/<int:pk>", ruta(PATCH=cambiar_contacto)),
     path("api/bodegas", ruta(GET=ver_bodegas, POST=crear_bodega)),

@@ -1,0 +1,21 @@
+{
+  "name": "Bodega",
+  "short_name": "Bodega",
+  "description": "Control de stock para tu negocio",
+  "lang": "es-CL",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#14191f",
+  "theme_color": "#14191f",
+  "icons": [
+    { "src": "iconos/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconos/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "iconos/512-recorte.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Contar", "url": "/#/conteo" },
+    { "name": "Entrada", "url": "/#/entrada" },
+    { "name": "Salida", "url": "/#/salida" }
+  ]
+}

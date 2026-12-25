@@ -5,8 +5,9 @@ import {
 } from '../piezas.js';
 import { ir, repintar } from '../app.js';
 import { filaDoc } from './inicio.js';
+import { ciclo } from '../local.js';
 
-const FILTROS = [['', 'Todos'], ['ENTRADA', 'Entradas'], ['SALIDA', 'Salidas'], ['AJUSTE', 'Ajustes'], ['revisar', 'Por revisar']];
+const FILTROS = [['', 'Todos'], ['ENTRADA', 'Entradas'], ['SALIDA', 'Salidas'], ['AJUSTE', 'Ajustes'], ['CONTEO', 'Conteos'], ['revisar', 'Por revisar']];
 
 export async function documentos({ q }) {
   let filtro = q.get('filtro') || '', turno = 0, espera;
@@ -45,38 +46,38 @@ export async function documento({ arg }) {
 }
 
 function pintar(d) {
-  const sale = d.tipo === 'SALIDA', ajuste = d.tipo === 'AJUSTE' && d.motivo !== 'ANULACION';
+  const sale = d.tipo === 'SALIDA', conteo = d.tipo === 'CONTEO', ajuste = (conteo && d.estado === 'CERRADO') || (d.tipo === 'AJUSTE' && d.motivo !== 'ANULACION');
   const enlace = (x) => h('a', { href: '#/documentos/' + x.id }, tituloDoc(x));
   const dinero = (x) => (d.motivo === 'VENTA' ? x.precio : d.tipo === 'ENTRADA' ? x.costo : undefined);
   const btnAnular = h('button.peligro', { type: 'button', onclick: async () => {
     const queHace = sale ? 'Lo que salió vuelve al stock.' : d.tipo === 'ENTRADA' ? 'Lo que entró se descuenta del stock.' : 'El stock vuelve a como estaba antes.';
     if (!await pregunta(`¿Anular ${tituloDoc(d)}?`, `${queHace} El documento queda visible como anulado.`, 'Anular')) return;
-    intentar(btnAnular, async () => { await api('POST', `documentos/${d.id}/anular`); avisar(`${tituloDoc(d)} quedó anulada.`); repintar(); });
+    intentar(btnAnular, async () => { await api('POST', `documentos/${d.id}/anular`); avisar(`${tituloDoc(d)}: anulado.`); ciclo(); repintar(); });
   } }, 'Anular');
 
   return h('div.documento', null,
-    cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [MOTIVO[d.motivo], d.contacto].filter(Boolean).join(' · ') }),
-    d.estado === 'ANULADO' && h('p.cinta', null, 'Anulado. Ya no cuenta en el stock.'),
+    cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [MOTIVO[d.motivo], conteo && d.nota, d.contacto].filter(Boolean).join(' · ') }),
+    d.estado === 'ANULADO' && h('p.cinta', null, conteo ? 'Descartado. No cambió el stock.' : 'Anulado. Ya no cuenta en el stock.'),
     d.revisar && h('div.cinta.roja', null,
-      h('p', null, 'Se registró sin señal y no alcanzaba el stock. Cuenta el producto y ajústalo si hace falta.'),
+      h('p', null, 'Se registró después de los hechos y el stock puede no calzar. Cuenta el producto y ajústalo si hace falta.'),
       esAdmin() && h('button', { type: 'button', onclick: (ev) => intentar(ev.currentTarget, async () => {
         await api('PATCH', 'documentos/' + d.id, { revisar: false });
         repintar();
       }) }, 'Ya lo revisé')),
     h('dl.datos', null,
-      [['Fecha', cuando(d.fecha)], ['Bodega', d.bodega], ['Registró', d.quien], d.externo && ['Documento N°', d.externo], d.nota && ['Nota', d.nota]]
+      [['Fecha', cuando(d.fecha)], ['Bodega', d.bodega], ['Registró', d.quien], d.externo && ['Documento N°', d.externo], d.nota && !conteo && ['Nota', d.nota]]
         .filter(Boolean).map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v)))),
     (d.origen || d.derivados.length > 0) && h('p.nota', null,
-      d.origen && [d.motivo === 'ANULACION' ? 'Anula ' : 'Devolución de ', enlace(d.origen), '. '],
-      d.derivados.map((x) => [x.motivo === 'ANULACION' ? 'Anulada por ' : 'Tiene la devolución ', enlace(x), x.estado === 'ANULADO' ? ' (anulada). ' : '. '])),
+      d.origen && [d.motivo === 'ANULACION' ? 'Anula ' : d.motivo === 'CONTEO' ? 'Diferencias de ' : 'Devolución de ', enlace(d.origen), '. '],
+      d.derivados.map((x) => [x.motivo === 'ANULACION' ? 'Anulada por ' : x.motivo === 'CONTEO' ? 'Sus diferencias están en ' : 'Tiene la devolución ', enlace(x), x.estado === 'ANULADO' ? ' (anulada). ' : '. '])),
     h('div.lista', null, d.lineas.map((x) => h('a.fila', { href: '#/productos/' + x.producto },
       h('span.crece', null, h('b', null, x.nombre),
         h('small', null, x.sku, x.lote && ` · lote ${x.lote}`,
           dinero(x) !== undefined && ` · ${pesos(dinero(x))} c/u`,
           x.devuelto > 0 && ` · devolvieron ${num(x.devuelto)}`,
-          ajuste && ` · había ${num(x.sistema)}, quedó en ${num(x.hecha)}`)),
+          ajuste && (conteo ? ` · sistema ${num(x.sistema)}, contado ${num(x.hecha)}` : ` · había ${num(x.sistema)}, quedó en ${num(x.hecha)}`))),
       h('span.derecha', null,
-        h('b.cifra', null, ajuste ? conSigno(x.hecha - x.sistema) : num(x.hecha)),
+        h('b.cifra', null, ajuste ? conSigno(Math.round((x.hecha - x.sistema) * 1000) / 1000) : num(x.hecha)),
         dinero(x) !== undefined && h('small', null, pesos(x.hecha * dinero(x))))))),
     d.total !== null && h('div.totales', null,
       h('div.par', null, h('span', null, 'Neto'), h('span', null, pesos(d.neto))),
@@ -128,5 +129,5 @@ async function devolver(d) {
     filas.map(({ x, n }) => campo(x.nombre, n, `Se pueden devolver ${medida(x.hecha - x.devuelto, x.unidad)}.`)),
     error, h('div.botones', null, h('button', { type: 'button', onclick: () => listo() }, 'Cancelar'), btn));
   });
-  if (nuevo) { avisar(`${tituloDoc(nuevo)} registrada.`); ir('documentos/' + nuevo.id); }
+  if (nuevo) { ciclo(); avisar(`${tituloDoc(nuevo)} registrada.`); ir('documentos/' + nuevo.id); }
 }

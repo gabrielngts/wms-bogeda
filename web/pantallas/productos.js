@@ -1,5 +1,6 @@
 // Lista de produtos. No PC a mesma linha vira tabela.
-import { api, cabeza, enBodega, h, icono, letrero, listaLarga, mueve, num, pesos, vacio } from '../piezas.js';
+import { api, cabeza, cuando, enBodega, h, icono, letrero, listaLarga, mueve, num, pesos, red, vacio } from '../piezas.js';
+import { buscarAqui, conRespaldo, local, porCodigo } from '../local.js';
 import { ir } from '../app.js';
 
 const FILTROS = [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], ['inactivos', 'Desactivados']];
@@ -15,7 +16,7 @@ export async function productos({ q }) {
       if (ev.key !== 'Enter' || !input.value.trim()) return;
       clearTimeout(espera);
       const mio = turno;
-      const p = await api('GET', enBodega('codigo/' + encodeURIComponent(input.value.trim()))).catch(() => null);
+      const p = porCodigo(input.value.trim()) || (!red.sinSenal && await api('GET', enBodega('codigo/' + encodeURIComponent(input.value.trim()))).catch(() => null));
       if (p && mio === turno) ir('productos/' + p.id);
       else cargar();
     },
@@ -40,9 +41,13 @@ export async function productos({ q }) {
     const lista = h('div.lista.tabla-productos', null, h('div.titulos', { 'aria-hidden': 'true' },
       ['Producto', 'SKU', 'Ubicación', 'Mínimo', 'Precio', 'Disponible'].map((t) => h('span', null, t))));
     const nodo = await listaLarga(
-      (pagina) => { p.set('pagina', pagina); return api('GET', enBodega('productos?' + p)); },
+      (pagina) => {
+        p.set('pagina', pagina);
+        return conRespaldo(() => api('GET', enBodega('productos?' + p)), () => buscarAqui(texto, filtro, pagina));
+      },
       fila, sinNada, lista);
-    if (mio === turno) zona.replaceChildren(nodo);
+    if (mio !== turno) return;
+    zona.replaceChildren(...[red.sinSenal && h('p.nota.guardado', { data: { guardado: '' } }, `Sin señal. Stock de ${cuando(local.hora)}.`), nodo].filter(Boolean));
   }
   const sinNada = () => (texto || filtro
     ? vacio('Nada por aquí', texto ? `Ningún producto coincide con «${texto}».` : 'Ningún producto en este filtro.')

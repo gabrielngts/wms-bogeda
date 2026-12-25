@@ -1,13 +1,15 @@
 // Ficha, formulário e histórico de um produto.
 import {
-  api, avisar, cabeza, campo, conSigno, dia, elegir, esAdmin, estado, Falla, h, hora, icono,
-  intentar, letrero, listaLarga, MEDIDA, MOTIVO, mueve, num, numero, pesos, pregunta, tituloDoc, vacio, varios,
+  api, avisar, cabeza, campo, conSigno, cuando, dia, elegir, esAdmin, estado, Falla, h, hora, icono,
+  intentar, letrero, listaLarga, MEDIDA, MOTIVO, mueve, num, numero, pesos, pregunta, red, tituloDoc, vacio, varios,
 } from '../piezas.js';
+import { ciclo, conRespaldo, fichaDeAqui, local } from '../local.js';
+import { escanear, hayCamara } from '../camara.js';
 import { ir } from '../app.js';
 import { elegirContacto } from './mas.js';
 
 export async function producto({ arg }) {
-  const p = await api('GET', 'productos/' + arg);
+  const p = await conRespaldo(() => api('GET', 'productos/' + arg), () => fichaDeAqui(arg));
   const aqui = p.stock.find((s) => s.bodega === estado.bodega.id);
   const otras = p.stock.filter((s) => s !== aqui && (s.tipo === 'NORMAL' || s.fisico > 0));
   const dato = (t, v, malo) => h('div', null, h('dt', null, t), h('dd', { class: malo ? 'rojo' : '' }, v));
@@ -18,6 +20,7 @@ export async function producto({ arg }) {
       volver: '#/productos', bajo: [p.sku, p.categoria].filter(Boolean).join(' · '),
       acciones: mueve() && h('a.boton', { href: `#/productos/${p.id}/editar` }, 'Editar'),
     }),
+    red.sinSenal && h('p.nota.guardado', { data: { guardado: '' } }, `Sin señal. Stock de ${cuando(local.hora)}.`),
     !p.activo && h('p.cinta', null, 'Producto desactivado. No aparece en entradas ni salidas.'),
     h('div.placa', null,
       h('div', null,
@@ -120,7 +123,9 @@ export async function editarProducto({ arg, q }) {
       onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); (codigo || p ? n : precio).focus(); } },
     });
     const n = numero(factor, { 'aria-label': 'Unidades que trae' });
-    const fila = h('div.fila-codigo', null, c, h('label', null, 'trae', n),
+    const fila = h('div.fila-codigo', { class: hayCamara() ? 'con-camara' : '' }, c,
+      hayCamara() && h('button.quieto', { type: 'button', 'aria-label': 'Leer con la cámara', onclick: () => escanear({ alLeer: (x) => { c.value = x; } }) }, icono('camara')),
+      h('label', null, 'trae', n),
       h('button.quieto', { type: 'button', 'aria-label': 'Quitar código', onclick: () => fila.remove() }, icono('cerrar')));
     fila.leer = () => ({ codigo: c.value.trim(), factor: n.leer() ?? 1 });
     codigos.append(fila);
@@ -156,6 +161,7 @@ export async function editarProducto({ arg, q }) {
         };
         if (esAdmin()) datos.precio = precio.leer();
         const r = await api(p ? 'PATCH' : 'POST', 'productos' + (p ? '/' + p.id : ''), datos);
+        await ciclo();
         avisar(p ? 'Cambios guardados.' : `${r.nombre} creado.`);
         // replace: «volver» não pode cair de novo no formulário.
         location.replace('#/' + (vuelveA ? `${vuelveA}?agregar=${r.id}&factor=${lista.find((c) => c.codigo === q.get('codigo'))?.factor || 1}` : 'productos/' + r.id));

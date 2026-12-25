@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F, Max, Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from . import validar as v
@@ -39,24 +39,44 @@ def registrar(usuario, datos):
     """Cria e fecha um documento. Devolve (documento, é_novo)."""
     uid = v.clave_unica(datos.get("uid"))
     with transaction.atomic():
-        empresa = _turno(usuario)
+        empresa = turno(usuario)
         previo = _ya_guardado(empresa, uid, datos)
         if previo:
             return previo, False
         doc, lineas = _leer(empresa, usuario, uid, datos)
         sin_senal = datos.get("sin_senal") is True
+        libro = _libro(doc, usuario, lineas)
         if doc.tipo == D.ENTRADA:
-            _entrada(doc, lineas, usuario)
+            _entrada(libro, lineas)
         elif doc.tipo == D.SALIDA:
-            _salida(empresa, doc, lineas, usuario, sin_senal)
+            _salida(empresa, libro, lineas, sin_senal)
         else:
-            _ajuste(doc, lineas, usuario)
-        _cerrado(doc, usuario)
+            _ajuste(libro, lineas)
+        if sin_senal and (_llego_tarde(doc, lineas) or any(not x.producto.activo for x in lineas)):
+            doc.revisar = True
+        libro.cerrar(empresa)
     return doc, True
 
 
-def _turno(usuario):
+def turno(usuario):
+    """Trava a linha da empresa. Quem escreve produto ou saldo passa por aqui, um de cada vez."""
     return Empresa.objects.select_for_update(no_key=True).get(pk=usuario.empresa_id)
+
+
+def tocar(empresa, ids):
+    """Marca os produtos que mudaram. Só vale com a empresa travada: assim a versão nunca pula."""
+    empresa.version += 1
+    empresa.save(update_fields=["version"])
+    Producto.objects.filter(pk__in=set(ids)).update(version=empresa.version)
+
+
+def _llego_tarde(doc, lineas):
+    """Foi feito antes de uma contagem que já fechou: a contagem não sabia dele."""
+    return Linea.objects.filter(
+        documento__tipo=D.CONTEO, documento__estado=D.CERRADO, documento__bodega_id=doc.bodega_id,
+        documento__cerrado__lt=timezone.now(), contado_en__gt=doc.fecha,
+        producto_id__in=[x.producto_id for x in lineas],
+    ).exists()
 
 
 def _ya_guardado(empresa, uid, datos):
@@ -92,12 +112,12 @@ def _ya_guardado(empresa, uid, datos):
     )
 
 
-def _numero(empresa, tipo):
+def numero_siguiente(empresa, tipo):
     ultimo = D.objects.filter(empresa=empresa, tipo=tipo).aggregate(n=Max("numero"))["n"]
     return (ultimo or 0) + 1
 
 
-def _cerrado(doc, usuario):
+def cerrar_documento(doc, usuario):
     doc.estado, doc.cerrado_por, doc.cerrado = D.CERRADO, usuario, timezone.now()
     doc.save()
 
@@ -132,7 +152,7 @@ def _leer(empresa, usuario, uid, datos):
         _factura_repetida(empresa, contacto, externo)
 
     doc = D(
-        empresa=empresa, uid=uid, numero=_numero(empresa, tipo), tipo=tipo, motivo=motivo,
+        empresa=empresa, uid=uid, numero=numero_siguiente(empresa, tipo), tipo=tipo, motivo=motivo,
         bodega=bodega, contacto=contacto, externo=externo, nota=nota, creado_por=usuario,
         fecha=_cuando(datos),
     )
@@ -145,13 +165,16 @@ def _leer(empresa, usuario, uid, datos):
 
 
 def _cuando(datos):
-    """Só o que foi feito sem sinal traz data própria, e nunca do futuro."""
+    """Só o que foi feito sem sinal traz data própria."""
+    return hora_del_aparato(datos.get("fecha")) if datos.get("sin_senal") is True else timezone.now()
+
+
+def hora_del_aparato(valor):
+    """Hora anotada pelo celular. Futura, velha demais ou ilegível vira a de agora."""
     ahora = timezone.now()
-    if datos.get("sin_senal") is not True or not datos.get("fecha"):
-        return ahora
     try:
-        fecha = datetime.fromisoformat(str(datos["fecha"]))
-    except ValueError:
+        fecha = datetime.fromisoformat(valor)
+    except (TypeError, ValueError):
         return ahora
     if timezone.is_naive(fecha) or not ahora - timedelta(days=30) <= fecha <= ahora:
         return ahora
@@ -181,7 +204,7 @@ def _leer_lineas(empresa, usuario, doc, datos):
         p = productos.get(pid)
         if not p:
             raise Aviso("Ese producto no existe.", 404)
-        if not p.activo and doc.tipo != D.AJUSTE:
+        if not p.activo and doc.tipo != D.AJUSTE and datos.get("sin_senal") is not True:
             raise Aviso(f"{p.nombre} está desactivado.")
         linea = Linea(producto=p, lote=v.texto(cruda.get("lote"), "el lote", 40))
         if doc.tipo == D.AJUSTE:
@@ -225,28 +248,60 @@ def _leer_lote(p, linea, cruda):
 # ---------------------------------------------------------------- o que muda o saldo
 
 
-def _mover(doc, producto, bodega_id, lote, vencimiento, cantidad, costo, usuario):
-    """Soma `cantidad` (com sinal) ao saldo e grava o movimento. Devolve o saldo na bodega."""
-    saldo, _ = Saldo.objects.get_or_create(
-        producto=producto, bodega_id=bodega_id, lote=lote,
-        defaults={"empresa_id": doc.empresa_id, "vencimiento": vencimiento},
-    )
-    saldo.cantidad += cantidad
-    saldo.save(update_fields=["cantidad"])
-    queda = _total(producto, bodega_id)
-    Movimiento.objects.create(
-        empresa_id=doc.empresa_id, documento=doc, producto=producto, bodega_id=bodega_id,
-        lote=lote, vencimiento=saldo.vencimiento, cantidad=cantidad, costo=costo,
-        saldo_despues=queda, usuario=usuario, fecha=doc.fecha,
-    )
-    return queda
+class Libro:
+    """Os saldos dos produtos de um documento: lidos uma vez, gravados uma vez no fim.
+
+    Só funciona com a empresa travada. Assim, 5 ou 500 linhas custam as mesmas consultas.
+    """
+
+    def __init__(self, doc, usuario, ids):
+        self.doc, self.usuario, self.movimientos = doc, usuario, []
+        self.saldos = {pid: {} for pid in ids}  # produto -> {(bodega, lote): saldo}
+        for s in Saldo.objects.filter(producto__in=self.saldos):
+            self.saldos[s.producto_id][s.bodega_id, s.lote] = s
+        self.cambiados, self.costos = {}, {}
+
+    def total(self, producto_id, bodega_id=None):
+        return sum((s.cantidad for s in self.saldos[producto_id].values()
+                    if bodega_id in (None, s.bodega_id)), CERO)
+
+    def saldo(self, producto_id, bodega_id, lote=""):
+        return self.saldos[producto_id].get((bodega_id, lote))
+
+    def mover(self, producto, bodega_id, lote, vencimiento, cantidad, costo):
+        """Soma `cantidad` (com sinal) ao saldo e anota o movimento. Devolve o saldo na bodega."""
+        s = self.saldo(producto.pk, bodega_id, lote)
+        if s is None:
+            s = self.saldos[producto.pk][bodega_id, lote] = Saldo(
+                empresa_id=self.doc.empresa_id, producto=producto, bodega_id=bodega_id, lote=lote,
+                vencimiento=vencimiento, cantidad=CERO)
+        s.cantidad += cantidad
+        self.cambiados[producto.pk, bodega_id, lote] = s
+        queda = self.total(producto.pk, bodega_id)
+        self.movimientos.append(Movimiento(
+            empresa_id=self.doc.empresa_id, documento=self.doc, producto=producto, bodega_id=bodega_id,
+            lote=lote, vencimiento=s.vencimiento, cantidad=cantidad, costo=costo,
+            saldo_despues=queda, usuario=self.usuario, fecha=self.doc.fecha,
+        ))
+        return queda
+
+    def costo(self, producto, valor):
+        producto.costo = valor
+        self.costos[producto.pk] = producto
+
+    def cerrar(self, empresa):
+        """Grava saldos, movimentos e custos, fecha o documento e avisa os aparelhos."""
+        saldos = list(self.cambiados.values())
+        Saldo.objects.bulk_create([s for s in saldos if s.pk is None])
+        Saldo.objects.bulk_update([s for s in saldos if s.pk is not None], ["cantidad"], batch_size=500)
+        Movimiento.objects.bulk_create(self.movimientos)
+        Producto.objects.bulk_update(self.costos.values(), ["costo"], batch_size=500)
+        cerrar_documento(self.doc, self.usuario)
+        tocar(empresa, {m.producto_id for m in self.movimientos})
 
 
-def _total(producto, bodega_id=None):
-    saldos = Saldo.objects.filter(producto=producto)
-    if bodega_id:
-        saldos = saldos.filter(bodega_id=bodega_id)
-    return saldos.aggregate(n=Sum("cantidad"))["n"] or CERO
+def _libro(doc, usuario, lineas):
+    return Libro(doc, usuario, {x.producto_id for x in lineas})
 
 
 def _promedio(total, costo, entra, costo_nuevo):
@@ -255,51 +310,59 @@ def _promedio(total, costo, entra, costo_nuevo):
     return ((total * costo + entra * costo_nuevo) / (total + entra)).quantize(v.DIEZMIL)
 
 
-def _entrada(doc, lineas, usuario):
+def _entrada(libro, lineas):
     for linea in lineas:
         p = linea.producto
-        # Relido do banco: o mesmo produto pode vir em dois lotes no mesmo documento.
-        p.refresh_from_db(fields=["costo"])
-        p.costo = _promedio(_total(p), p.costo, linea.hecha, linea.costo)
-        p.save(update_fields=["costo"])
-        _mover(doc, p, doc.bodega_id, linea.lote, linea.vencimiento, linea.hecha, linea.costo, usuario)
+        libro.costo(p, _promedio(libro.total(p.pk), p.costo, linea.hecha, linea.costo))
+        libro.mover(p, libro.doc.bodega_id, linea.lote, linea.vencimiento, linea.hecha, linea.costo)
 
 
-def _salida(empresa, doc, lineas, usuario, sin_senal):
-    faltas = []
+def _salida(empresa, libro, lineas, sin_senal):
+    doc, faltas = libro.doc, []
+    reservas = _reservas(doc, lineas)
     for linea in lineas:
         p = linea.producto
-        lotes, disponible = _lotes(doc, linea)
+        lotes, disponible = _lotes(libro, linea, reservas)
         if linea.hecha > disponible and not (empresa.vende_sin_stock or sin_senal):
             faltas.append(_texto_falta(doc, p, disponible))
             continue
         linea.costo = p.costo
-        linea.save(update_fields=["costo"])
         resta = linea.hecha
         for saldo in lotes:
             toma = min(saldo.cantidad, resta)
             if toma > 0:
-                _mover(doc, p, doc.bodega_id, saldo.lote, saldo.vencimiento, -toma, p.costo, usuario)
+                libro.mover(p, doc.bodega_id, saldo.lote, saldo.vencimiento, -toma, p.costo)
                 resta -= toma
         if resta > 0:
-            _mover(doc, p, doc.bodega_id, linea.lote, None, -resta, p.costo, usuario)
+            libro.mover(p, doc.bodega_id, linea.lote, None, -resta, p.costo)
             if not empresa.vende_sin_stock:
                 doc.revisar = True
     if faltas:
         raise Aviso("\n".join(faltas), 409, "sin_stock")
+    Linea.objects.bulk_update(lineas, ["costo"], batch_size=500)
 
 
-def _lotes(doc, linea):
+def _reservas(doc, lineas):
+    if doc.motivo in ("MERMA", "DEV_PROVEEDOR"):
+        return {}
+    return dict(
+        Linea.objects.filter(
+            producto__in=[x.producto_id for x in lineas], documento__bodega_id=doc.bodega_id,
+            documento__tipo=D.SALIDA, documento__estado=D.PENDIENTE,
+        ).values_list("producto_id").annotate(n=Sum("pedida"))
+    )
+
+
+def _lotes(libro, linea, reservas):
     """Lotes que podem sair, o que vence primeiro na frente, e quanto há disponível."""
     hoy = timezone.localdate()
-    acepta_vencido = doc.motivo in ("MERMA", "DEV_PROVEEDOR")
-    lotes = list(
-        Saldo.objects.filter(producto=linea.producto, bodega_id=doc.bodega_id)
-        .order_by(F("vencimiento").asc(nulls_last=True), "lote")
+    lotes = sorted(
+        (s for s in libro.saldos[linea.producto_id].values() if s.bodega_id == libro.doc.bodega_id),
+        key=lambda s: (s.vencimiento is None, s.vencimiento or hoy, s.lote),
     )
     if linea.lote:
         lotes = [s for s in lotes if s.lote == linea.lote]
-    if not acepta_vencido:
+    if libro.doc.motivo not in ("MERMA", "DEV_PROVEEDOR"):
         vencidos = [s for s in lotes if s.vencimiento and s.vencimiento < hoy]
         if linea.lote and vencidos:
             raise Aviso(
@@ -308,13 +371,7 @@ def _lotes(doc, linea):
             )
         lotes = [s for s in lotes if s not in vencidos]
     disponible = sum((s.cantidad for s in lotes), CERO)
-    if not acepta_vencido:
-        disponible -= (
-            Linea.objects.filter(
-                producto=linea.producto, documento__bodega_id=doc.bodega_id,
-                documento__tipo=D.SALIDA, documento__estado=D.PENDIENTE,
-            ).aggregate(n=Sum("pedida"))["n"] or CERO
-        )
+    disponible -= reservas.get(linea.producto_id, CERO)
     return lotes, disponible
 
 
@@ -333,10 +390,10 @@ def _texto_falta(doc, producto, disponible):
     return t
 
 
-def _ajuste(doc, lineas, usuario):
+def _ajuste(libro, lineas):
     for linea in lineas:
         p = linea.producto
-        saldo = Saldo.objects.filter(producto=p, bodega_id=doc.bodega_id, lote=linea.lote).first()
+        saldo = libro.saldo(p.pk, libro.doc.bodega_id, linea.lote)
         real = saldo.cantidad if saldo else CERO
         if real != linea.sistema:
             raise Aviso(
@@ -347,15 +404,14 @@ def _ajuste(doc, lineas, usuario):
         if linea.hecha == real:
             raise Aviso(f"{p.nombre} ya tiene {bonito(real)}. No hay nada que ajustar.")
         linea.costo = p.costo
-        linea.save(update_fields=["costo"])
-        vence = saldo.vencimiento if saldo else None
-        _mover(doc, p, doc.bodega_id, linea.lote, vence, linea.hecha - real, p.costo, usuario)
+        libro.mover(p, libro.doc.bodega_id, linea.lote, None, linea.hecha - real, p.costo)
+    Linea.objects.bulk_update(lineas, ["costo"], batch_size=500)
 
 
 # ---------------------------------------------------------------- desfazer
 
 
-def _buscar(empresa, documento_id):
+def buscar(empresa, documento_id):
     doc = D.objects.filter(empresa=empresa, pk=documento_id).first()
     if not doc:
         raise Aviso("Ese documento no existe.", 404)
@@ -365,10 +421,12 @@ def _buscar(empresa, documento_id):
 def anular(usuario, documento_id):
     """Cria o documento inverso. O original continua visível, como ANULADO."""
     with transaction.atomic():
-        empresa = _turno(usuario)
-        doc = _buscar(empresa, documento_id)
+        empresa = turno(usuario)
+        doc = buscar(empresa, documento_id)
         if doc.estado == D.ANULADO:
             return doc
+        if doc.tipo == D.CONTEO:
+            raise Aviso("Un conteo no se anula. Si quedó mal, anula su ajuste.")
         if doc.estado != D.CERRADO or doc.motivo == "ANULACION":
             raise Aviso("Este documento no se puede anular.")
         hoy = timezone.localdate()
@@ -380,17 +438,18 @@ def anular(usuario, documento_id):
             raise Aviso("Esta salida tiene una devolución. Anula primero la devolución.")
 
         movs = list(doc.movimientos.select_related("producto"))
+        libro = _libro(None, usuario, movs)
         if not empresa.vende_sin_stock:
-            _comprobar_anulable(movs)
+            _comprobar_anulable(libro, movs)
 
         inverso = D.objects.create(
-            empresa=empresa, uid=uuid.uuid4(), numero=_numero(empresa, D.AJUSTE),
+            empresa=empresa, uid=uuid.uuid4(), numero=numero_siguiente(empresa, D.AJUSTE),
             tipo=D.AJUSTE, motivo="ANULACION", bodega_id=doc.bodega_id, origen=doc,
             contacto_id=doc.contacto_id, fecha=timezone.now(), creado_por=usuario,
         )
-        suma = {}
+        libro.doc, suma = inverso, {}
         for m in movs:
-            _mover(inverso, m.producto, m.bodega_id, m.lote, m.vencimiento, -m.cantidad, m.costo, usuario)
+            libro.mover(m.producto, m.bodega_id, m.lote, m.vencimiento, -m.cantidad, m.costo)
             clave = (m.producto_id, m.lote)
             suma.setdefault(clave, [m, CERO])[1] += abs(m.cantidad)
         Linea.objects.bulk_create(
@@ -398,7 +457,7 @@ def anular(usuario, documento_id):
                   hecha=n, costo=m.costo)
             for (pid, lote), (m, n) in suma.items()
         )
-        _cerrado(inverso, usuario)
+        libro.cerrar(empresa)
         doc.estado, doc.revisar = D.ANULADO, False
         doc.save(update_fields=["estado", "revisar"])
         for producto in {m.producto_id: m.producto for m in movs}.values():
@@ -407,13 +466,11 @@ def anular(usuario, documento_id):
     return doc
 
 
-def _comprobar_anulable(movs):
+def _comprobar_anulable(libro, movs):
     for m in movs:
         if m.cantidad <= 0:
             continue
-        hay = Saldo.objects.get(
-            producto_id=m.producto_id, bodega_id=m.bodega_id, lote=m.lote
-        ).cantidad
+        hay = libro.saldo(m.producto_id, m.bodega_id, m.lote).cantidad
         if hay < m.cantidad:
             salieron = min(m.cantidad - hay, m.cantidad)
             raise Aviso(
@@ -442,11 +499,11 @@ def devolver(usuario, documento_id, datos):
     """Devolução de cliente: nasce da saída original, com o custo e o lote dela."""
     uid = v.clave_unica(datos.get("uid"))
     with transaction.atomic():
-        empresa = _turno(usuario)
+        empresa = turno(usuario)
         previo = _ya_guardado(empresa, uid, datos)
         if previo:
             return previo, False
-        origen = _buscar(empresa, documento_id)
+        origen = buscar(empresa, documento_id)
         if origen.tipo != D.SALIDA or origen.motivo not in ("VENTA", "CONSUMO"):
             raise Aviso("Solo se devuelve una venta o un consumo.")
         if origen.estado != D.CERRADO:
@@ -455,7 +512,7 @@ def devolver(usuario, documento_id, datos):
         if not pedidas:
             raise Aviso("Indica qué devolvieron.")
         doc = D.objects.create(
-            empresa=empresa, uid=uid, numero=_numero(empresa, D.ENTRADA), tipo=D.ENTRADA,
+            empresa=empresa, uid=uid, numero=numero_siguiente(empresa, D.ENTRADA), tipo=D.ENTRADA,
             motivo="DEVOLUCION", bodega_id=origen.bodega_id, origen=origen,
             contacto_id=origen.contacto_id, fecha=timezone.now(), creado_por=usuario,
             nota=v.texto(datos.get("nota"), "la nota", 300),
@@ -465,8 +522,9 @@ def devolver(usuario, documento_id, datos):
             pid = v.entero(cruda.get("producto"), "el producto")
             lineas += _lineas_devueltas(origen, doc, pid, cruda.get("cantidad"), lineas)
         Linea.objects.bulk_create(lineas)
-        _entrada(doc, lineas, usuario)
-        _cerrado(doc, usuario)
+        libro = _libro(doc, usuario, lineas)
+        _entrada(libro, lineas)
+        libro.cerrar(empresa)
     return doc, True
 
 

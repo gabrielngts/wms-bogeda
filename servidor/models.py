@@ -33,6 +33,8 @@ class Empresa(models.Model):
     tolerancia_conteo = models.DecimalField(max_digits=12, decimal_places=3, default=0)
     minutos_bloqueo = models.PositiveIntegerField(default=15)
     creada = models.DateTimeField(auto_now_add=True)
+    # sobe um a cada mudança de produto ou saldo: o celular pede só o que mudou desde a última
+    version = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         db_table = "empresa"
@@ -128,6 +130,7 @@ class Producto(models.Model):
     foto = models.TextField(blank=True, default="")
     activo = models.BooleanField(default=True)
     creado = models.DateTimeField(auto_now_add=True)
+    version = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         db_table = "producto"
@@ -138,6 +141,7 @@ class Producto(models.Model):
                 condition=Q(unidad__in=["UN", "KG", "LT", "MT"]), name="producto_unidad"
             ),
         ]
+        indexes = [models.Index(fields=["empresa", "version"], name="producto_version")]
 
 
 class Codigo(models.Model):
@@ -244,6 +248,12 @@ class Documento(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["empresa", "estado", "tipo"], name="documento_estado_i")]
+        # R28: uma contagem aberta por bodega. O banco garante, não só o programa.
+        constraints += [
+            models.UniqueConstraint(
+                fields=["bodega"], condition=Q(tipo="CONTEO", estado="PENDIENTE"), name="conteo_abierto"
+            )
+        ]
 
 
 class Linea(models.Model):

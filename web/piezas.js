@@ -1,6 +1,6 @@
 // Peças comuns: criar elementos, falar com o servidor, formatar e avisar.
 
-export const estado = { usuario: null, empresa: null, bodegas: [], bodega: null };
+export const estado = { usuario: null, empresa: null, bodegas: [], bodega: null, conteos: [] };
 export const esAdmin = () => estado.usuario?.rol === 'ADMIN';
 export const mueve = () => estado.usuario?.rol !== 'CONSULTA';
 
@@ -37,6 +37,8 @@ const TRAZOS = {
   menos: 'M5 12h14',
   bien: 'M5 12.5l4.5 4.5L19 7.5',
   ojo: 'M12 4 2.5 20h19zM12 10v4.5M12 17v.5',
+  conteo: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M8.5 13.5l2.5 2.5 4.5-5',
+  camara: 'M4 8h4l1.5-3h5L16 8h4v11H4zM12 10a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4',
   codigo: 'M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12',
 };
 
@@ -65,30 +67,50 @@ const galleta = (n) => document.cookie.split('; ').find((c) => c.startsWith(n + 
 // app.js coloca aqui o que fazer quando pede PIN ou quando a sessão acabou.
 export const sesion = { pedirPin: null, terminada: null };
 
-export async function api(metodo, ruta, datos, repetido = false) {
-  const op = { method: metodo, headers: {} };
+// Se o último pedido não teve resposta, não há sinal. app.js escuta a mudança.
+export const red = { sinSenal: false, alCambiar: null };
+function senal(hay) {
+  if (red.sinSenal !== hay) return;
+  red.sinSenal = !hay;
+  red.alCambiar?.();
+}
+
+/**
+ * `callado`: pedido que o app faz sozinho, não abre a pergunta do PIN.
+ * Com um FormData em `datos`, manda um arquivo.
+ */
+export async function api(metodo, ruta, datos, { callado = false, repetido = false } = {}) {
+  const op = { method: metodo, headers: {} }, archivo = datos instanceof FormData;
   if (metodo !== 'GET') {
-    op.headers['Content-Type'] = 'application/json';
+    if (!archivo) op.headers['Content-Type'] = 'application/json';
     op.headers['X-CSRFToken'] = galleta('csrftoken') || '';
-    op.body = JSON.stringify(datos || {});
+    op.body = archivo ? datos : JSON.stringify(datos || {});
   }
+  // Sinal fraco é pior que nenhum: sem limite, a tela ficaria esperando para sempre.
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), archivo ? 90e3 : metodo !== 'GET' ? 15e3 : red.sinSenal ? 4e3 : 10e3);
   let r, cuerpo;
   try {
-    r = await fetch('/api/' + ruta, op);
-    cuerpo = await r.json();
+    r = await fetch('/api/' + ruta, { ...op, signal: corte.signal });
+    // Página que não é do app (proxy caído, portal de wifi) conta como sem sinal.
+    cuerpo = r.status === 500 ? {} : await r.json();
   } catch {
+    senal(false);
     throw new Falla(
       metodo === 'GET' ? 'Sin conexión con el servidor.'
         : 'No hubo respuesta. Prueba de nuevo: si ya se guardó, no se repite.', 0);
+  } finally {
+    clearTimeout(reloj);
   }
+  senal(true);
   if (r.ok) return cuerpo;
-  if (r.status === 423) {
+  if (r.status === 423 && !callado) {
     await sesion.pedirPin(cuerpo.tiene_pin);
-    return api(metodo, ruta, datos, repetido);
+    return api(metodo, ruta, datos, { repetido });
   }
   if (cuerpo.codigo === 'csrf' && !repetido) {
-    await fetch('/api/yo');
-    return api(metodo, ruta, datos, true);
+    await fetch('/api/yo').catch(() => {});
+    return api(metodo, ruta, datos, { callado, repetido: true });
   }
   if (r.status === 401) sesion.terminada();
   throw new Falla(cuerpo.error || 'Algo falló. Prueba de nuevo.', r.status, cuerpo);
@@ -131,12 +153,13 @@ export function dia(iso) {
 }
 export const cuando = (iso) => (dia(iso) === 'Hoy' ? hora(iso) : `${dia(iso)}, ${hora(iso)}`);
 
-export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste' };
+export const TIPO = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste', CONTEO: 'Conteo' };
 export const MOTIVO = {
   COMPRA: 'Compra', SALDO_INICIAL: 'Stock inicial', DEVOLUCION: 'Devolución de cliente',
   VENTA: 'Venta', CONSUMO: 'Consumo interno', MERMA: 'Merma', DEV_PROVEEDOR: 'Devolución a proveedor',
   ROTO: 'Se rompió o venció', PERDIDA: 'Se perdió o robaron', ERROR: 'Error al registrar',
-  OTRO: 'Otro motivo', ANULACION: 'Anulación',
+  OTRO: 'Otro motivo', ANULACION: 'Anulación', CONTEO: 'Diferencia de conteo',
+  TODO: 'Toda la bodega', CATEGORIA: 'Categoría', PASILLO: 'Pasillo',
 };
 export const tituloDoc = (d) => `${TIPO[d.tipo]} ${num(d.numero)}`;
 
@@ -235,8 +258,11 @@ export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') 
         btn.disabled = true;
         error.hidden = true;
         const datos = {};
-        for (const [k, c] of Object.entries(controles)) datos[k] = c.type === 'checkbox' ? c.checked : c.value;
         try {
+          for (const [k, c] of Object.entries(controles)) {
+            datos[k] = c.leer ? c.leer() : c.type === 'checkbox' ? c.checked : c.value;
+            if (Number.isNaN(datos[k])) { c.focus(); throw new Falla('Revisa el número.'); }
+          }
           cerrar(await guardar(datos));
         } catch (e) {
           if (!(e instanceof Falla)) throw e;
@@ -252,7 +278,7 @@ export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') 
         controles[c.k] = h('input', { type: 'checkbox', checked: v ?? c.inicial ?? false });
         return h('label.opcion', null, controles[c.k], h('span', null, c.nombre, c.ayuda && h('small', null, c.ayuda)));
       }
-      controles[c.k] = c.opciones ? elegir(c.opciones, v ?? c.inicial)
+      controles[c.k] = c.numero ? numero(v) : c.opciones ? elegir(c.opciones, v ?? c.inicial)
         : h('input', { type: c.tipo || 'text', value: v ?? '', autocomplete: c.auto || 'off', inputMode: c.teclado || '', maxLength: c.maximo || 160 });
       return campo(c.nombre, controles[c.k], c.ayuda);
     }), error, h('div.botones', null, h('button', { type: 'button', onclick: () => cerrar() }, 'Cancelar'), btn));

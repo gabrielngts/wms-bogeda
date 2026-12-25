@@ -1,8 +1,9 @@
 // Entrada e salida: ler produtos, acertar quantidades e registrar.
 import {
-  api, campo, dialogo, elegir, enBodega, esAdmin, estado, Falla, h, icono, leer, letrero, medida, MOTIVO,
-  num, numero, pesos, pregunta, tituloDoc, uuid, varios,
+  api, campo, cuando, dialogo, elegir, esAdmin, estado, Falla, h, icono, leer, letrero, medida, MOTIVO,
+  num, numero, pesos, pregunta, red, tituloDoc, uuid, varios,
 } from '../piezas.js';
+import { ahora, ciclo, deAqui, encolar, local, separarCodigo } from '../local.js';
 import { ir } from '../app.js';
 import { buscador } from '../buscador.js';
 import { elegirContacto } from './mas.js';
@@ -22,6 +23,13 @@ function cargar(tipo) {
   return nuevo(TIPOS[tipo].motivos[0]);
 }
 const nuevo = (motivo) => ({ uid: uuid(), motivo, contacto: '', externo: '', nota: '', lineas: [] });
+/** Devolve à tela um movimento que o servidor recusou. Falso se já há outro a medias. */
+export function recuperar(x) {
+  const tipo = x.datos.tipo.toLowerCase();
+  if (cargar(tipo).lineas.length) return false;
+  localStorage.setItem(llave(tipo), JSON.stringify({ ...x.borrador, hecho_en: x.datos.fecha }));
+  return true;
+}
 export const borradores = () => (estado.usuario.rol === 'CONSULTA' ? [] : Object.keys(TIPOS)
   .map((tipo) => ({ tipo, n: cargar(tipo).lineas.length })).filter((b) => b.n));
 
@@ -90,14 +98,23 @@ export async function mover({ arg: tipo, q }) {
     n.getBoundingClientRect();
     n.classList.add('nueva');
     sumar();
+    return `${x.nombre}: ${num(x.cantidad)}`;
   }
 
   function linea(x) {
     const cantidad = numero(x.cantidad, {
       decimales: x.unidad !== 'UN', 'aria-label': `Cantidad de ${x.nombre}`,
       alCambiar: (n) => { x.cantidad = n; guardar(); n2.pintar(); sumar(); },
-      onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); lector.enfocar(); } },
+      onfocus: () => { previa = x.cantidad; cantidad.select(); },
+      onkeydown: (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        const s = separarCodigo(cantidad.value);
+        if (s) { x.cantidad = s.cantidad ?? previa; guardar(); n2.pintar(true); sumar(); lector.leer(s.codigo); }
+        lector.enfocar();
+      },
     });
+    let previa = x.cantidad;
     const paso = (d) => () => { x.cantidad = Math.max(1, redondo((x.cantidad || 0) + d)); guardar(); n2.pintar(true); sumar(); };
     const dinero = entra
       ? numero(x.costo, { costo: true, placeholder: x.actual ? num(Math.round(x.actual)) : '', 'aria-label': `Costo de ${x.nombre}`, alCambiar: (n) => { x.costo = n; guardar(); n2.pintar(); sumar(); } })
@@ -168,14 +185,19 @@ export async function mover({ arg: tipo, q }) {
     const mala = b.lineas.find((x) => !(x.cantidad > 0) || Number.isNaN(entra ? x.costo : x.precio));
     if (mala) { mostrarError([`Revisa los números de ${mala.nombre}.`]); nodos.get(mala.id).querySelector('input').focus(); return; }
     enviando = btn.disabled = zona.inert = true;
+    const datos = {
+      uid: b.uid, tipo: tipo.toUpperCase(), motivo: b.motivo, bodega: estado.bodega.id,
+      contacto: Number(b.contacto) || null, externo: b.externo, nota: b.nota, confirmar,
+      ...(b.hecho_en && { sin_senal: true, fecha: b.hecho_en }),
+      lineas: b.lineas.map((x) => (entra ? { producto: x.id, cantidad: x.cantidad, costo: x.costo }
+        : { producto: x.id, cantidad: x.cantidad, precio: x.precio })),
+    };
     let d, error;
     try {
-      d = await api('POST', 'documentos', {
-        uid: b.uid, tipo: tipo.toUpperCase(), motivo: b.motivo, bodega: estado.bodega.id,
-        contacto: Number(b.contacto) || null, externo: b.externo, nota: b.nota, confirmar,
-        lineas: b.lineas.map((x) => (entra ? { producto: x.id, cantidad: x.cantidad, costo: x.costo }
-          : { producto: x.id, cantidad: x.cantidad, precio: x.precio })),
-      });
+      // Se já faltava subir algo, vai primeiro: a ordem importa. Também mostra se o sinal voltou.
+      if (red.sinSenal || local.cola.some((x) => x.estado === 'espera')) await ciclo();
+      if (red.sinSenal && local.listo) throw new Falla('Sin señal.', 0);
+      d = await api('POST', 'documentos', datos);
     } catch (e) {
       if (!(e instanceof Falla)) throw e;
       error = e;
@@ -184,11 +206,34 @@ export async function mover({ arg: tipo, q }) {
       enviando = btn.disabled = zona.inert = false;
       if (matchMedia('(pointer: fine)').matches) lector.enfocar();
     }
+    if (error?.estado === 0 && local.guarda && local.listo) { await sinSenal(datos); return; }
     if (error) { await fallo(error); return; }
     vaciar();
+    ciclo();
     hecho.replaceChildren(icono('bien'), h('span', null, h('b', null, `${tituloDoc(d)} registrada`),
       h('small', null, `${varios(d.productos, 'producto', 'productos')}${d.total ? ` · ${pesos(d.total)}` : ''}`)),
     h('a.boton', { href: '#/documentos/' + d.id }, 'Ver'));
+    hecho.hidden = false;
+    scrollTo(0, 0);
+  }
+  /** Fica na fila deste aparelho e sobe sozinho. O uid evita que suba duas vezes. */
+  async function sinSenal(datos) {
+    const faltan = entra || estado.empresa.vende_sin_stock ? [] : b.lineas.filter((x) => x.cantidad > (deAqui(x.id)?.disponible ?? 0));
+    if (faltan.length && !b.hecho_en) {
+      const t = faltan.slice(0, 4).map((x) => `${x.nombre}: hay ${num(deAqui(x.id)?.disponible ?? 0)}, sacas ${num(x.cantidad)}`).join('. ');
+      if (!await pregunta('Parece que no alcanza', `Según el stock de ${cuando(local.hora)}: ${t}. Si de verdad salió, regístralo y quedará por revisar.`, 'Registrar igual')) return;
+    }
+    const texto = `${MOTIVO[b.motivo]} · ${b.lineas.length === 1 ? b.lineas[0].nombre : varios(b.lineas.length, 'producto', 'productos')}`;
+    try {
+      await encolar({ ...datos, fecha: b.hecho_en || ahora() }, b, texto);
+    } catch (e) {
+      if (!(e instanceof Falla)) throw e;
+      mostrarError([e.message]);
+      return;
+    }
+    vaciar();
+    hecho.replaceChildren(icono('bien'), h('span', null, h('b', null, 'Guardada en este aparato'),
+      h('small', null, 'Sube sola cuando vuelva la señal.')), h('a.boton', { href: '#/pendientes' }, 'Ver'));
     hecho.hidden = false;
     scrollTo(0, 0);
   }
@@ -213,12 +258,11 @@ export async function mover({ arg: tipo, q }) {
   }
   /** Outra pessoa mexeu no estoque: atualiza o que cada linha mostra. */
   async function refrescar() {
-    await Promise.all(b.lineas.map(async (x) => {
-      const p = await api('GET', 'productos/' + x.id).catch(() => null);
-      if (!p) return;
-      x.disponible = p.stock.find((s) => s.bodega === estado.bodega.id)?.disponible ?? 0;
+    await ciclo();
+    for (const x of b.lineas) {
+      x.disponible = deAqui(x.id)?.disponible ?? x.disponible;
       nodos.get(x.id)?.pintar();
-    }));
+    }
     guardar();
   }
   function vaciar() {
@@ -245,7 +289,7 @@ export async function mover({ arg: tipo, q }) {
 
   // ---------------------------------------------- montagem
   const lector = buscador({
-    alElegir: agregar,
+    alElegir: agregar, seguido: true,
     crear: (codigo) => ir(`productos/nuevo?volver=${tipo}&codigo=${encodeURIComponent(codigo)}`),
   });
   const pie = h('div.pie', null, errores, resumen, h('div.botones', null, h('button', { type: 'button', onclick: cancelar }, 'Cancelar', h('kbd', null, 'Esc')), btn));
@@ -277,9 +321,9 @@ export async function mover({ arg: tipo, q }) {
     const id = Number(q.get('agregar'));
     // Tira do endereço: recarregar a página não pode somar de novo.
     history.replaceState(history.state, '', '#/' + tipo);
-    const r = await api('GET', enBodega('productos/' + id));
-    const s = r.stock.find((x) => x.bodega === estado.bodega.id);
-    agregar({ ...r, disponible: s.disponible, ubicacion: s.ubicacion }, leer(q.get('factor') || '1') || 1);
+    if (!deAqui(id)) await ciclo(); // recém-criado: ainda não estava neste aparelho
+    const p = deAqui(id);
+    if (p) agregar(p, leer(q.get('factor') || '1') || 1);
   }
   return zona;
 }

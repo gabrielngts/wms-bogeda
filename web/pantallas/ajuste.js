@@ -1,5 +1,6 @@
 // Pergunta quanto existe de verdade, não quanto somar: evita erro de sinal.
 import { api, avisar, cabeza, campo, conSigno, elegir, estado, Falla, h, medida, MOTIVO, num, numero, uuid } from '../piezas.js';
+import { ciclo } from '../local.js';
 
 export async function ajuste({ arg }) {
   const p = await api('GET', 'productos/' + arg);
@@ -35,6 +36,7 @@ export async function ajuste({ arg }) {
             uid, tipo: 'AJUSTE', motivo, nota: motivo === 'OTRO' ? otro.value : '', bodega: donde.bodega,
             lineas: [{ producto: p.id, hecha: real.leer(), sistema }],
           });
+          ciclo();
           avisar(`${p.nombre} quedó en ${medida(real.leer(), p.unidad)}.`);
           location.replace('#/productos/' + p.id);
         } catch (e) {

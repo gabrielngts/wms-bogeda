@@ -1,11 +1,16 @@
 // Um campo só para leitor e busca. O leitor USB ou Bluetooth digita o código e aperta Enter.
-import { api, dialogo, enBodega, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar } from './piezas.js';
+import { api, dialogo, enBodega, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar, red } from './piezas.js';
+import { escanear, hayCamara } from './camara.js';
+import { buscarAqui, ciclo, local, porCodigo } from './local.js';
 
 /**
  * alElegir(producto, factor, codigo) recebe o produto achado.
+ * Se devolver um texto, a câmera mostra: «Aceite 1 L: 3».
  * `crear(codigo)` é o que fazer quando a pessoa quer criar o produto do código lido.
+ * `seguido`: a câmera lê um atrás do outro. `ciego`: não mostra saldo, para a contagem.
+ * `sinRegistro(codigo)`: código que não existe e não dá para criar agora, por falta de sinal.
  */
-export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false }) {
+export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, sinRegistro }) {
   const cola = [];
   let trabajando = false, espera, turno = 0, filas = [], marcada = -1;
   const lista = h('ul.sugerencias', { hidden: true, role: 'listbox' });
@@ -40,7 +45,11 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     },
     onblur: () => setTimeout(() => { if (!caja.contains(document.activeElement)) cerrar(); }, 150),
   });
-  const caja = h('div.buscador', null, icono('codigo'), input, lista);
+  const caja = h('div.buscador', null, icono('codigo'), input,
+    !soloLista && hayCamara() && h('button.quieto.ojo-camara', {
+      type: 'button', 'aria-label': 'Leer con la cámara',
+      onclick: () => { cerrar(); escanear({ seguido, alLeer: (c) => resolver(c, true).catch(queFallo) }); },
+    }, icono('camara')), lista);
 
   function cerrar() {
     turno++;
@@ -54,7 +63,11 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     [...lista.children].forEach((li, j) => li.setAttribute('aria-selected', j === i));
     lista.children[i]?.scrollIntoView({ block: 'nearest' });
   }
-  const pedir = async (q) => (await api('GET', enBodega('productos?q=' + encodeURIComponent(q)))).filas;
+  const pedir = async (q) => (local.listo ? buscarAqui(q) : await api('GET', enBodega('productos?q=' + encodeURIComponent(q)))).filas;
+  function queFallo(e) {
+    if (!(e instanceof Falla)) throw e;
+    if (e.estado !== 401) avisar(e.message, true);
+  }
 
   function elegido(p) {
     input.value = '';
@@ -78,7 +91,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     lista.replaceChildren(...(r.length ? r.map((p) => h('li', {
       role: 'option', onpointerdown: (ev) => ev.preventDefault(), onclick: () => elegido(p),
     }, h('span', null, h('b', null, p.nombre), h('small', null, p.sku, ' ', letrero(p.ubicacion))),
-    h('span.cifra', { class: p.disponible <= 0 ? 'rojo' : '' }, num(p.disponible))))
+    !ciego && h('span.cifra', { class: p.disponible <= 0 ? 'rojo' : '' }, num(p.disponible))))
       : [h('li.nada', null, 'Ningún producto con ese nombre.')]));
   }
 
@@ -91,34 +104,46 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
         try {
           await resolver(q);
         } catch (e) {
-          if (!(e instanceof Falla)) throw e;
-          if (e.estado !== 401) avisar(e.message, true);
+          queFallo(e);
         }
       }
     } finally {
       trabajando = false;
     }
   }
-  async function resolver(q) {
+  /** Primeiro o que está no aparelho: responde na hora. O servidor só entra se aqui não existe. */
+  async function resolver(q, camara = false) {
     if (!soloLista) {
+      const p = porCodigo(q);
+      if (p) return alElegir(p, p.factor, q, camara);
       try {
-        const p = await api('GET', enBodega('codigo/' + encodeURIComponent(q)));
-        return alElegir(p, p.factor, q);
+        if (red.sinSenal && local.listo) throw new Falla('', 0);
+        const s = await api('GET', enBodega('codigo/' + encodeURIComponent(q)));
+        ciclo(); // é novo: outro aparelho acabou de criar
+        return alElegir(s, s.factor, q, camara);
       } catch (e) {
-        if (e.codigo !== 'codigo_nuevo') throw e;
+        if (e.estado === 0 && local.listo) {
+          const r = camara ? [] : buscarAqui(q).filas;
+          if (!r.length) {
+            avisar(`Sin señal, y «${q}» no está en este aparato.`, true);
+            return sinRegistro?.(q);
+          }
+        } else if (e.codigo !== 'codigo_nuevo') throw e;
       }
     }
+    if (camara) return codigoNuevo(q);
     const r = await pedir(q);
     if (r.length === 1) return alElegir(r[0], 1, '');
     if (r.length) {
       if (!input.value && !cola.length) { input.value = q; mostrar(r.slice(0, 8)); }
       return undefined;
     }
-    if (soloLista || !mueve()) return avisar(`No encontré «${q}».`, true);
+    if (soloLista) return avisar(`No encontré «${q}».`, true);
     return codigoNuevo(q);
   }
 
   async function codigoNuevo(q) {
+    if (!mueve()) return avisar(`No encontré «${q}».`, true);
     const que = await dialogo('Código nuevo', (listo) => [
       h('p', null, `«${q}» no está registrado.`),
       h('div.pila', null,
@@ -131,6 +156,7 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
     return r && alElegir(r.producto, r.factor, q);
   }
   caja.enfocar = () => input.focus();
+  caja.leer = (codigo) => resolver(codigo, true).catch(queFallo);
   return caja;
 }
 
@@ -153,6 +179,7 @@ function agregarCodigo(codigo) {
             if (!(f > 0)) throw new Falla('Escribe cuántas unidades trae.');
             const ficha = await api('GET', `productos/${p.id}`);
             await api('PATCH', `productos/${p.id}`, { codigos: [...ficha.codigos, { codigo, factor: f }] });
+            ciclo();
             listo({ producto: p, factor: f });
           });
         },

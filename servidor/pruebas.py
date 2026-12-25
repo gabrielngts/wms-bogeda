@@ -1,4 +1,4 @@
-"""Os testes da etapa 1. Os números T são os do arquivo 3 do projeto.
+"""Os testes do servidor. Os números T são os do arquivo 3 do projeto.
 
     python manage.py test servidor.pruebas
 """

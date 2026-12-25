@@ -132,3 +132,87 @@ def auditoria(empresa=None):
         """,
         e=empresa,
     )
+
+
+def sistema_en_conteo(doc):
+    """{linha: saldo que havia quando ela foi contada} = saldo de agora menos o que se moveu depois."""
+    return {f["id"]: f["sistema"] for f in filas(
+        """
+        select l.id,
+               coalesce((select sum(s.cantidad) from saldo s
+                          where s.producto_id = l.producto_id and s.bodega_id = d.bodega_id), 0)
+             - coalesce((select sum(m.cantidad) from movimiento m
+                          where m.producto_id = l.producto_id and m.bodega_id = d.bodega_id
+                            and m.fecha > l.contado_en), 0) as sistema
+          from linea l join documento d on d.id = l.documento_id
+         where d.id = %(d)s
+        """,
+        d=doc.pk,
+    )}
+
+
+def no_contados(doc):
+    """Produtos com saldo, dentro do que se decidiu contar, que ninguém contou."""
+    donde = {
+        "TODO": "true",
+        "CATEGORIA": "lower(p.categoria) = lower(%(valor)s)",
+        "PASILLO": "lower(split_part(coalesce(pb.ubicacion, ''), '-', 1)) = lower(%(valor)s)",
+    }[doc.motivo]
+    return filas(
+        f"""
+        select p.id, p.nombre, s.saldo
+          from producto p
+          join (select producto_id, sum(cantidad) as saldo from saldo
+                 where bodega_id = %(b)s group by 1 having sum(cantidad) <> 0) s on s.producto_id = p.id
+          left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = %(b)s
+         where p.empresa_id = %(e)s and not p.controla_lote and {donde}
+           and not exists (select 1 from linea l where l.documento_id = %(d)s and l.producto_id = p.id)
+         order by lower(p.nombre)
+        """,
+        b=doc.bodega_id, e=doc.empresa_id, d=doc.pk, valor=doc.nota,
+    )
+
+
+def pasillos(empresa, bodega):
+    return [f["p"] for f in filas(
+        """
+        select distinct upper(split_part(pb.ubicacion, '-', 1)) as p
+          from producto_bodega pb join producto x on x.id = pb.producto_id
+         where x.empresa_id = %(e)s and pb.bodega_id = %(b)s and pb.ubicacion <> '' order by 1
+        """,
+        e=empresa, b=bodega,
+    )]
+
+
+def para_el_aparato(empresa, desde):
+    """Produtos que mudaram depois da versão `desde`, com códigos e saldo por bodega."""
+    p = filas(
+        """
+        select p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo,
+               p.proveedor_id as proveedor,
+               coalesce((select json_agg(json_build_array(c.codigo, c.factor) order by c.factor, c.id)
+                           from codigo c where c.producto_id = p.id), '[]') as codigos
+          from producto p where p.empresa_id = %(e)s and p.version > %(v)s
+        """,
+        e=empresa, v=desde,
+    )
+    todos = {x["id"]: x for x in p}
+    for x in p:
+        x["stock"] = {}
+    for s in filas(
+        """
+        select p.id, b.id as bodega, coalesce(v.fisico, 0) as fisico, coalesce(v.disponible, 0) as disponible,
+               coalesce(pb.ubicacion, '') as ubicacion, coalesce(pb.minimo, 0) as minimo,
+               coalesce(pb.maximo, 0) as maximo
+          from producto p
+          join bodega b on b.empresa_id = p.empresa_id and b.tipo = 'NORMAL' and b.activa
+          left join v_stock v on v.empresa_id = %(e)s and v.producto_id = p.id and v.bodega_id = b.id
+          left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = b.id
+         where p.empresa_id = %(e)s and p.version > %(v)s and (v.producto_id is not null or pb.producto_id is not null)
+        """,
+        e=empresa, v=desde,
+    ):
+        # Lista curta em vez de nomes repetidos: com 10 mil produtos isso pesa no celular.
+        todos[s["id"]]["stock"][s["bodega"]] = [
+            s["fisico"], s["disponible"], s["ubicacion"], s["minimo"], s["maximo"]]
+    return p
