@@ -23,7 +23,7 @@ restaurar_em() {
 
 backup() {
   umask 077
-  mkdir -p respaldos
+  mkdir -p respaldos; chmod 700 respaldos
   local f; f=respaldos/bodega-$(TZ=America/Santiago date +%Y%m%d-%H%M%S).dump
   dc exec -T db pg_dump -Fc -U bodega bodega > "$f.parcial"
   # Backup que nunca foi restaurado não é backup: restaura ao lado e confere o saldo.

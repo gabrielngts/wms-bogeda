@@ -37,7 +37,8 @@ main() {
   if [ ! -f .env ]; then
     ip=${IP:-$(mi_ip || true)}
     [[ $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || { echo "Não descobri o IP. Rode de novo com IP=1.2.3.4 na frente do comando."; exit 1; }
-    umask 077
+    # Vazio e fechado antes de escrever: há pastas em que o umask não manda.
+    install -m 600 /dev/null .env.novo
     cat > .env.novo <<FIM
 DOMINIO=${DOMINIO:-${ip//./-}.sslip.io}
 CLAVE_BANCO=$(openssl rand -hex 24)
@@ -45,8 +46,8 @@ CLAVE_SECRETA=$(openssl rand -hex 40)
 CODIGO_ALTA=$(openssl rand -hex 6)
 FIM
     mv .env.novo .env
-    umask 022
   fi
+  unset DOMINIO # daqui em diante vale o que está no .env, também para quem instala de novo
   chmod +x bodega.sh
   ln -sf $PASTA/bodega.sh /usr/local/bin/bodega
   # Toda noite, às 8 de Londres (4 ou 5 de Santiago): backup, teste de restauração e conferência do saldo.
