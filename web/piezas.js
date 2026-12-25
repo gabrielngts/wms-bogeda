@@ -345,7 +345,14 @@ export const etiquetaLotes = (lotes, hoy, avisa = 0) => lotes.length > 0 && h('d
   h('span.lote', { class: !vence ? '' : vence < hoy ? 'vencido' : avisa && vence <= clave(new Date(Date.now() + avisa * 864e5)) ? 'vence' : '' },
     h('b', null, lote || 'sin lote'), vence && ` ${vence < hoy ? 'venció' : 'vence'} ${corta(vence)}`, n !== null && n !== undefined && ` · ${num(n)}`)));
 
-export const letrero = (ubicacion) => ubicacion && h('span.letrero', { title: 'Ubicación' }, ubicacion);
+/** Etiqueta da estante: o corredor (o que vem antes do primeiro guion) vai na cabeça, com uma de seis cores. */
+export function letrero(ubicacion) {
+  if (!ubicacion) return ubicacion;
+  const [pasillo, ...resto] = ubicacion.split('-');
+  const color = [...pasillo.trim().toUpperCase()].reduce((s, c) => s + c.codePointAt(0), 0) % 6;
+  return h('span.letrero', { title: 'Ubicación', data: { pasillo: color } }, h('i', null, pasillo),
+    resto.length > 0 && [h('span.oculto', null, '-'), resto.join('-')]);
+}
 
 /** Lista com «Ver más». `traer(pagina)` devolve {filas, hay_mas}. */
 export async function listaLarga(traer, fila, alVacio, envoltura = h('div.lista')) {

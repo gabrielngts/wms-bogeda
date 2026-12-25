@@ -72,7 +72,7 @@ function pintar(d) {
     }));
   } }, 'Anular');
 
-  return h('div.documento', null,
+  return h('div.documento', { class: d.tipo.toLowerCase() },
     cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [traslado ? `${d.bodega} → ${d.destino}` : MOTIVO[d.motivo], conteo && d.nota, d.contacto].filter(Boolean).join(' · ') }),
     d.estado === 'ANULADO' && h('p.cinta', null, conteo || d.pendiente ? `${conteo ? 'Descartado' : 'Anulado'}. No cambió el stock.` : 'Anulado. Ya no cuenta en el stock.'),
     d.revisar && h('div.cinta.roja', null,

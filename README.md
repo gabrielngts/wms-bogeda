@@ -128,6 +128,7 @@ web/
   local.js       o que fica no aparelho e a fila sem sinal
   sw.js          abre o app sem sinal
   lib/           leitor de código de terceiros (zxing-wasm, licença junto)
+  letras/        fonte Archivo (licença OFL junto)
   pantallas/     uma tela por arquivo
   estilo.css
 ```

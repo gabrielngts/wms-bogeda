@@ -52,7 +52,7 @@ export async function inicio() {
     mueve() && h('div.dos.tres-pc', { class: estado.bodegas.length > 1 ? 'cuatro' : '' },
       h('a.boton.grande.entra', { href: '#/entrada' }, icono('entrada'), 'Entrada'),
       h('a.boton.grande.sale', { href: '#/salida' }, icono('salida'), 'Salida'),
-      estado.bodegas.length > 1 && h('a.boton.grande', { href: '#/traslado' }, icono('traslado'), 'Traslado'),
+      estado.bodegas.length > 1 && h('a.boton.grande.lleva', { href: '#/traslado' }, icono('traslado'), 'Traslado'),
       h('a.boton.grande.cuenta-todo', { href: '#/conteo' }, icono('conteo'), 'Contar')),
     h('section', null, h('h2', null, 'Para hoy'),
       h('div.lista', null, tareas.length ? tareas : h('p.al-dia', null, icono('bien'), 'Todo al día.'))),

@@ -32,7 +32,7 @@ export function preparar(d, q) {
   const entra = d.tipo === 'ENTRADA', quien = d.contacto || (entra ? 'Sin proveedor' : '');
   const enCola = enColaDe(d.id);
   if (enCola) {
-    return h('div.documento', null, cabeza(tituloDoc(d), { volver: '#/documentos?filtro=pendientes', bajo: quien }),
+    return h('div.documento', { class: d.tipo.toLowerCase() }, cabeza(tituloDoc(d), { volver: '#/documentos?filtro=pendientes', bajo: quien }),
       h('p.cinta', null, entra ? 'Ya la recibiste en este aparato.' : 'Ya lo entregaste en este aparato.', ' Sube solo cuando vuelva la señal. ', h('a', { href: '#/pendientes' }, 'Ver lo pendiente')));
   }
   const b = cargar(d, entra), nodos = new Map();
@@ -268,15 +268,15 @@ export function preparar(d, q) {
     pintar();
   } }, icono('bien'), entra ? 'Llegó todo' : 'Está todo');
   const pie = h('div.pie', null, errores, resumen, h('div.botones', null, btn));
-  const zona = h('div.mover', { class: entra ? 'recibo' : 'pedido' },
+  const zona = h('div.mover', { class: entra ? 'recibo' : 'pedido salida' },
     cabeza(entra ? `Recibir ${tituloDoc(d).toLowerCase()}` : `Preparar ${tituloDoc(d).toLowerCase()}`, {
       volver: '#/documentos?filtro=pendientes', bajo: [quien, d.bodega, d.entrega && `${entra ? 'llega' : 'entrega'} ${diaSolo(d.entrega).toLowerCase()}`].filter(Boolean).join(' · '),
     }),
-    d.nota && h('p.cinta', null, d.nota),
     h('div.lector', null, lector),
+    d.nota && h('p.cinta', null, d.nota),
     h('div.barra-lista', null, h('small', null, `${d.quien} · ${cuando(d.fecha)}`), btnTodo),
     lista,
-    h('div.papel.datos-doc', null, campo(entra ? 'Factura N°' : 'Boleta o factura N°', externo)),
+    h('div.papel', null, campo(entra ? 'Factura N°' : 'Boleta o factura N°', externo)),
     d.se_anula && !red.sinSenal && h('div.acciones', null,
       h('button.quieto', { type: 'button', onclick: cambiar }, `Cambiar ${entra ? 'la compra' : 'el pedido'}`), h('button.quieto.peligro', { type: 'button', onclick: anular }, 'Anular')),
     pie);

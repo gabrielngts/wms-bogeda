@@ -339,7 +339,7 @@ export async function mover({ arg: tipo, q }) {
       const t = faltan.slice(0, 4).map((x) => `${x.nombre}: hay ${num(deLaOrigen(x.id)?.disponible ?? 0)}, sacas ${num(x.cantidad)}`).join('. ');
       if (!await pregunta('Parece que no alcanza', `Según el stock de ${cuando(local.hora)}: ${t}. Si de verdad salió, regístralo y quedará por revisar.`, 'Registrar igual')) return;
     }
-    const que = datos.pendiente ? PENDIENTE[b.motivo].titulo : MOTIVO[b.motivo];
+    const que = traslado ? `${nombreDe(origen())} → ${nombreDe(Number(b.a))}` : datos.pendiente ? (entra ? 'por llegar' : 'pedido') : MOTIVO[b.motivo];
     const texto = `${que} · ${b.lineas.length === 1 ? b.lineas[0].nombre : varios(b.lineas.length, 'producto', 'productos')}`;
     try {
       await encolar({ ...datos, fecha: b.hecho_en || ahora() }, b, texto);

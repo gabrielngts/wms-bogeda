@@ -1126,7 +1126,8 @@ _archivos = {}
 # wasm-unsafe-eval: só para o leitor de código dos aparelhos que não têm um próprio (iPhone).
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; "
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-TIPOS = {".js": "text/javascript", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm"}
+TIPOS = {".js": "text/javascript", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm",
+         ".woff2": "font/woff2"}
 
 
 def _cargar():
