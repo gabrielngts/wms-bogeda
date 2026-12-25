@@ -56,6 +56,8 @@ class Usuario(AbstractBaseUser):
     pin = models.CharField(max_length=128, blank=True, default="")
     rol = models.CharField(max_length=10, choices=ROLES, default=BODEGA)
     activo = models.BooleanField(default=True)
+    # O da última tela que usou. Vazio: ainda não entrou desde que há idiomas.
+    idioma = models.CharField(max_length=2, blank=True, default="")
     last_login = models.DateTimeField(null=True, blank=True, db_column="ultimo_ingreso")
 
     objects = Usuarios()
@@ -268,12 +270,6 @@ class Documento(models.Model):
     def sin_cerrar(self):
         """Pedido ou compra por chegar. Continua assim se foi anulado antes de fechar."""
         return self.cerrado is None and self.tipo in (self.SALIDA, self.ENTRADA)
-
-    @property
-    def nombre(self):
-        """Enquanto não fecha, a saída é um pedido e a entrada é uma compra."""
-        tipo = {self.SALIDA: "Pedido", self.ENTRADA: "Compra"}[self.tipo] if self.sin_cerrar else self.tipo.capitalize()
-        return f"{tipo} {self.numero}"
 
 
 class Linea(models.Model):

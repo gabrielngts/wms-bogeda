@@ -2,6 +2,7 @@
 import { dialogo, intentar } from './avisos.js';
 import { h } from './elementos.js';
 import { leer, paraEscribir } from './formato.js';
+import { t } from './idioma.js';
 import { esperada, Falla } from './servidor.js';
 
 let _n = 0;
@@ -36,7 +37,7 @@ export function numero(valor, { alCambiar, decimales = true, costo = false, ...p
 }
 
 export function elegir(opciones, valor, props) {
-  const s = h('select', props, opciones.map(([v, t]) => h('option', { value: v }, t)));
+  const s = h('select', props, opciones.map(([v, nombre]) => h('option', { value: v }, nombre)));
   s.value = valor ?? '';
   return s;
 }
@@ -53,7 +54,7 @@ export function formar(boton, enviar, campos, pie = boton, props = {}) {
     ...props,
     onsubmit: (ev) => {
       ev.preventDefault();
-      return intentar(boton, () => { error.hidden = true; return enviar(); }, 'Un momento…', (e) => {
+      return intentar(boton, () => { error.hidden = true; return enviar(); }, t('Un momento…'), (e) => {
         error.textContent = esperada(e).message;
         error.hidden = false;
       });
@@ -62,14 +63,14 @@ export function formar(boton, enviar, campos, pie = boton, props = {}) {
 }
 
 /** Formulário em diálogo. Só fecha quando o servidor aceita. */
-export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') {
+export function formulario(titulo, campos, valores, guardar, boton = t('Guardar')) {
   return dialogo(titulo, (cerrar) => {
     const controles = {}, btn = h('button.principal', { type: 'submit' }, boton);
     const enviar = async () => {
       const datos = {};
       for (const [k, c] of Object.entries(controles)) {
         datos[k] = c.leer ? c.leer() : c.type === 'checkbox' ? c.checked : c.value;
-        if (Number.isNaN(datos[k])) { c.focus(); throw new Falla('Revisa el número.'); }
+        if (Number.isNaN(datos[k])) { c.focus(); throw new Falla(t('Revisa el número.')); }
       }
       cerrar(await guardar(datos));
     };
@@ -82,6 +83,6 @@ export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') 
       controles[c.k] = c.numero ? numero(v) : c.opciones ? elegir(c.opciones, v)
         : h('input', { type: c.tipo || 'text', value: v ?? '', autocomplete: c.auto || 'off', inputMode: c.teclado || '', maxLength: c.maximo || 160 });
       return campo(c.nombre, controles[c.k], c.ayuda);
-    }), h('div.botones', null, h('button', { onclick: () => cerrar() }, 'Cancelar'), btn));
+    }), h('div.botones', null, h('button', { onclick: () => cerrar() }, t('Cancelar')), btn));
   });
 }

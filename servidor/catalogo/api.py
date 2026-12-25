@@ -5,6 +5,7 @@ from ..models import Codigo, Producto
 from ..nucleo import validar as v
 from ..nucleo.base import bodega_actual, sin_costo, ver
 from ..nucleo.http import PAGINA, con_mas, mueve, pagina, ruta, todos
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from ..stock import consultas as stock
 from . import consultas, contactos, productos
@@ -48,7 +49,7 @@ def ver_codigo(request, datos, codigo):
     c = Codigo.objects.filter(empresa_id=e, codigo__in=v.mismo_codigo(codigo)).select_related("producto").first()
     p = c.producto if c else Producto.objects.filter(empresa_id=e, sku__iexact=codigo).first()
     if not p:
-        raise Aviso(f"El código {codigo} no está registrado.", 404, "codigo_nuevo")
+        raise Aviso(t("El código {codigo} no está registrado.", codigo=codigo), 404, "codigo_nuevo")
     b = bodega_actual(request.user, datos)
     s = next(x for x in stock.stock(e, p.pk) if x["bodega"] == b.pk)
     return sin_costo(request.user, {

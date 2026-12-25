@@ -4,6 +4,7 @@ import { h } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
 import { ROL } from '../../base/formato.js';
 import { formulario } from '../../base/formularios.js';
+import { t } from '../../base/idioma.js';
 import { cabeza, par } from '../../base/partes.js';
 import { api, sesion } from '../../base/servidor.js';
 import { guardarPin } from '../../local/pin.js';
@@ -20,15 +21,15 @@ export async function mas({ q }) {
     setTimeout(abrir);
   }
   const administra = grupos().find((g) => g.enlaces.some(([ruta]) => ruta.startsWith('mas/')));
-  return h('div', null, cabeza('Más', { dibujo: 'mas' }),
+  return h('div', null, cabeza(t('Más'), { dibujo: 'mas' }),
     administra && h('section', null, h('h2', null, empresa.nombre), h('div.lista', null,
       administra.enlaces.map(([ruta,, titulo, texto]) => filaQueSigue({ href: '#/' + ruta }, titulo, texto)))),
     h('section', null, h('h2', null, `${usuario.nombre} · ${ROL[usuario.rol]}`), h('div.lista', null,
-      filaQueSigue({ onclick: pin }, usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN', '4 números para volver a entrar rápido'),
-      filaQueSigue({ onclick: clave }, 'Cambiar clave', usuario.email),
-      h('button.fila', { onclick: (ev) => sesion.salir(ev.currentTarget) }, h('span.crece', null, h('b', null, 'Salir'))))),
-    h('section', null, h('h2', null, 'Este aparato'), h('div.papel.rejilla', null, ajustesDelAparato())),
-    h('section', null, h('h2', null, 'Datos para el soporte', h('button.quieto', { onclick: copiarDatos }, 'Copiar')),
+      filaQueSigue({ onclick: pin }, usuario.tiene_pin ? t('Cambiar PIN') : t('Crear PIN'), t('4 números para volver a entrar rápido')),
+      filaQueSigue({ onclick: clave }, t('Cambiar clave'), usuario.email),
+      h('button.fila', { onclick: (ev) => sesion.salir(ev.currentTarget) }, h('span.crece', null, h('b', null, t('Salir')))))),
+    h('section', null, h('h2', null, t('Este aparato')), h('div.papel.rejilla', null, ajustesDelAparato())),
+    h('section', null, h('h2', null, t('Datos para el soporte'), h('button.quieto', { onclick: copiarDatos }, t('Copiar'))),
       h('div.papel', null, datosDeSoporte().map(([n, v]) => par(n, v)))));
 }
 
@@ -36,19 +37,19 @@ const deClave = (k, nombre, props) => ({ k, nombre, tipo: 'password', maximo: 20
 
 async function pin() {
   let nuevo;
-  const yo = await formulario(estado.usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN', [
-    deClave('pin', 'PIN de 4 números', { teclado: 'numeric', maximo: 4, auto: 'new-password' }),
-    deClave('clave', 'Tu clave actual', { auto: 'current-password' }),
+  const yo = await formulario(estado.usuario.tiene_pin ? t('Cambiar PIN') : t('Crear PIN'), [
+    deClave('pin', t('PIN de 4 números'), { teclado: 'numeric', maximo: 4, auto: 'new-password' }),
+    deClave('clave', t('Tu clave actual'), { auto: 'current-password' }),
   ], null, (d) => { nuevo = d.pin; return api('PATCH', 'yo', d); });
   if (!yo) return;
   await guardarPin(nuevo);
   empezar(yo);
-  avisar('PIN guardado.');
+  avisar(t('PIN guardado.'));
 }
 async function clave() {
-  const yo = await formulario('Cambiar clave', [
-    deClave('clave', 'Clave actual', { auto: 'current-password' }),
-    deClave('clave_nueva', 'Clave nueva', { auto: 'new-password', ayuda: 'Al menos 8 letras o números.' }),
+  const yo = await formulario(t('Cambiar clave'), [
+    deClave('clave', t('Clave actual'), { auto: 'current-password' }),
+    deClave('clave_nueva', t('Clave nueva'), { auto: 'new-password', ayuda: t('Al menos 8 letras o números.') }),
   ], null, (d) => api('PATCH', 'yo', d));
-  if (yo) avisar('Clave cambiada.');
+  if (yo) avisar(t('Clave cambiada.'));
 }

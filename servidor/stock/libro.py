@@ -19,6 +19,7 @@ from django.utils import timezone
 from ..models import Bodega, Documento, Linea, Movimiento, Producto, Registro, Saldo
 from ..nucleo import validar as v
 from ..nucleo.base import tocar
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso, bonito
 
 D = Documento
@@ -55,7 +56,7 @@ class Libro:
     def danados(self):
         b = Bodega.objects.filter(empresa_id=self.doc.empresa_id, tipo=Bodega.DANADOS).first()
         return (b or Bodega.objects.create(
-            empresa_id=self.doc.empresa_id, nombre="Dañados", tipo=Bodega.DANADOS)).pk
+            empresa_id=self.doc.empresa_id, nombre=t("Dañados"), tipo=Bodega.DANADOS)).pk
 
     def total(self, producto_id, bodega_id=None):
         return sum((s.cantidad for s in self.saldos[producto_id].values()
@@ -171,7 +172,8 @@ def _pueden_salir(libro, linea, reservado, sin_senal):
         vencidos = [s for s in lotes if s.vencimiento and s.vencimiento < dia]
         elegido = next((s for s in vencidos if s.lote == linea.lote), None)
         if elegido and not sin_senal:
-            raise Aviso(f"El lote {elegido.lote} venció el {elegido.vencimiento:%d-%m}. Regístralo como merma.")
+            raise Aviso(t("El lote {lote} venció el {vencimiento:%d-%m}. Regístralo como merma.",
+                          lote=elegido.lote, vencimiento=elegido.vencimiento))
         if elegido:  # sem sinal já saiu (R37): se registra e se revisa
             doc.revisar = True
         else:
@@ -185,17 +187,18 @@ def _pueden_salir(libro, linea, reservado, sin_senal):
 
 def _texto_falta(doc, producto, disponible, reservado):
     if reservado > 0:
-        t = f"De {producto.nombre} quedan {bonito(max(disponible, CERO))} libres: {bonito(reservado)} están en pedidos."
+        r = t("De {nombre} quedan {n} libres: {reservado} están en pedidos.", nombre=producto.nombre,
+              n=bonito(max(disponible, CERO)), reservado=bonito(reservado))
     elif disponible > 0:
-        t = f"Solo quedan {bonito(disponible)} de {producto.nombre}."
+        r = t("Solo quedan {n} de {nombre}.", n=bonito(disponible), nombre=producto.nombre)
     else:
-        t = f"No queda {producto.nombre} en {doc.bodega.nombre}."
+        r = t("No queda {nombre} en {bodega}.", nombre=producto.nombre, bodega=doc.bodega.nombre)
     otras = (
         Saldo.objects.filter(producto=producto, bodega__tipo=Bodega.NORMAL, bodega__activa=True)
         .exclude(bodega_id__in=[doc.bodega_id, doc.destino_id or doc.bodega_id])
         .values("bodega__nombre").annotate(n=Sum("cantidad")).filter(n__gt=0)
     )
-    return t + "".join(f" Tienes {bonito(o['n'])} en {o['bodega__nombre']}." for o in otras)
+    return " ".join([r, *(t("Tienes {n} en {bodega}.", n=bonito(o["n"]), bodega=o["bodega__nombre"]) for o in otras)])
 
 
 def ajuste(libro, lineas):
@@ -203,16 +206,16 @@ def ajuste(libro, lineas):
         p = x.producto
         saldo = libro.saldo(p.pk, libro.doc.bodega_id, x.lote)
         if x.lote and not saldo:
-            raise Aviso(f"El lote {x.lote} de {p.nombre} no está aquí. Regístralo con una entrada.")
+            raise Aviso(t("El lote {lote} de {nombre} no está aquí. Regístralo con una entrada.", lote=x.lote, nombre=p.nombre))
         real = saldo.cantidad if saldo else CERO
         if real != x.sistema:
             raise Aviso(
-                f"El stock de {p.nombre} cambió de {bonito(x.sistema)} a {bonito(real)} "
-                "mientras ajustabas. Revísalo y confirma de nuevo.",
+                t("El stock de {nombre} cambió de {sistema} a {real} mientras ajustabas. Revísalo y confirma de nuevo.",
+                  nombre=p.nombre, sistema=bonito(x.sistema), real=bonito(real)),
                 409, "cambio", sistema=real,
             )
         if x.hecha == real:
-            raise Aviso(f"{p.nombre} ya tiene {bonito(real)}. No hay nada que ajustar.")
+            raise Aviso(t("{nombre} ya tiene {real}. No hay nada que ajustar.", nombre=p.nombre, real=bonito(real)))
         x.costo = p.costo
         libro.mover(p, libro.doc.bodega_id, x.lote, None, x.hecha - real, p.costo)
     Linea.objects.bulk_update(lineas, ["costo"], batch_size=500)

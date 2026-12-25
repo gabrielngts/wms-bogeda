@@ -11,6 +11,7 @@ from django.utils import timezone
 from ..models import Documento, Linea, Movimiento
 from ..nucleo import validar as v
 from ..nucleo.base import mio, tocar, turno
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso, bonito
 from .lectura import cuando, factura_repetida, leer_documento, leer_hechas
 from .libro import CERO, Libro, ajuste, costos_desde_cero, entrada, nuevo_documento, reservas, salida
@@ -93,8 +94,15 @@ def _ya_guardado(empresa, uid, datos):
     raise _otra_version(doc)
 
 
+def _nombre(doc):
+    """Enquanto não fecha, a saída é um pedido e a entrada é uma compra."""
+    tipos = {D.ENTRADA: t("Entrada"), D.SALIDA: t("Salida"), D.TRASLADO: t("Traslado"), D.AJUSTE: t("Ajuste"), D.CONTEO: t("Conteo")}
+    tipo = {D.SALIDA: t("Pedido"), D.ENTRADA: t("Compra")}[doc.tipo] if doc.sin_cerrar else tipos[doc.tipo]
+    return f"{tipo} {doc.numero}"
+
+
 def _otra_version(doc):
-    return Aviso(f"Esto ya quedó guardado como {doc.nombre}, sin tus últimos cambios.",
+    return Aviso(t("Esto ya quedó guardado como {nombre}, sin tus últimos cambios.", nombre=_nombre(doc)),
                  409, "ya_guardado", documento=doc.pk)
 
 
@@ -109,7 +117,7 @@ def entregar(usuario, pk, datos):
         if doc.tipo not in (D.SALIDA, D.ENTRADA):
             raise Aviso("Este documento no se entrega ni se recibe.")
         if doc.estado == D.ANULADO:
-            raise Aviso(f"{doc.nombre} se anuló.", 409, "anulado")
+            raise Aviso(t("{nombre} se anuló.", nombre=_nombre(doc)), 409, "anulado")
         entra, sin_senal = doc.tipo == D.ENTRADA, datos.get("sin_senal") is True
         era = list(doc.lineas.select_related("producto"))
         lineas = leer_hechas(doc, era, datos)
@@ -123,7 +131,7 @@ def entregar(usuario, pk, datos):
         for x in era:
             n = x.pedida - hechas.get(x.producto_id, CERO)
             if n < 0 and not entra:
-                raise Aviso(f"El pedido es de {bonito(x.pedida)} de {x.producto.nombre}.")
+                raise Aviso(t("El pedido es de {pedida} de {nombre}.", pedida=bonito(x.pedida), nombre=x.producto.nombre))
             if n > 0:
                 faltan.append((x, n))
         resto = datos.get("resto")
@@ -217,17 +225,17 @@ def _mover_al_reves(empresa, usuario, doc, confirmar):
     contada = None if confirmar else _contado_despues(doc, movs)
     if contada:
         raise Aviso(
-            f"{contada.producto.nombre} se contó después de esto, en el Conteo {contada.documento.numero}. "
-            "Si fue un error de registro, el conteo ya lo corrigió y anularlo deja mal el stock. "
-            "Anúlalo solo si la mercadería de verdad se movió de vuelta.", 409, "contado")
+            t("{nombre} se contó después de esto, en el Conteo {numero}. Si fue un error de registro, el conteo ya lo "
+              "corrigió y anularlo deja mal el stock. Anúlalo solo si la mercadería de verdad se movió de vuelta.",
+              nombre=contada.producto.nombre, numero=contada.documento.numero), 409, "contado")
     inverso = nuevo_documento(usuario, D.AJUSTE, "ANULACION", bodega_id=doc.bodega_id, origen=doc,
                               contacto_id=doc.contacto_id)
     libro, lineas = Libro(inverso, usuario, movs), {}
     for m in movs:
         hay = libro.saldo(m.producto_id, m.bodega_id, m.lote).cantidad
         if hay < m.cantidad and m.cantidad > 0 and not empresa.vende_sin_stock:
-            raise Aviso(f"No se puede anular: ya salieron {bonito(min(m.cantidad - hay, m.cantidad))} de "
-                        f"estas {bonito(m.cantidad)} de {m.producto.nombre}.", 409)
+            raise Aviso(t("No se puede anular: ya salieron {n} de estas {total} de {nombre}.", nombre=m.producto.nombre,
+                          n=bonito(min(m.cantidad - hay, m.cantidad)), total=bonito(m.cantidad)), 409)
     for m in movs:
         libro.mover(m.producto, m.bodega_id, m.lote, m.vencimiento, -m.cantidad, m.costo)
         if doc.destino_id and m.cantidad < 0:
@@ -242,9 +250,9 @@ def _mover_al_reves(empresa, usuario, doc, confirmar):
 def _a_la_vista(producto, bodega):
     """Estoque não volta para onde ninguém o vê."""
     if not producto.activo:
-        raise Aviso(f"{producto.nombre} está desactivado. Actívalo primero.", 409)
+        raise Aviso(t("{nombre} está desactivado. Actívalo primero.", nombre=producto.nombre), 409)
     if not bodega.activa:
-        raise Aviso(f"La bodega {bodega.nombre} está desactivada. Actívala primero.", 409)
+        raise Aviso(t("La bodega {nombre} está desactivada. Actívala primero.", nombre=bodega.nombre), 409)
 
 
 # ---------------------------------------------------------------- devolver
@@ -290,12 +298,12 @@ def _lineas_devueltas(origen, doc, pedidas):
         p = lotes[0][0].producto
         _a_la_vista(p, origen.bodega)
         if pid in vistos:
-            raise Aviso(f"{p.nombre} está dos veces.")
+            raise Aviso(t("{nombre} está dos veces.", nombre=p.nombre))
         vistos.add(pid)
         resta, maximo = v.positivo(cruda.get("cantidad"), p.nombre), sum(n for _, n in lotes)
         v.enteras(p, resta)
         if resta > maximo:
-            raise Aviso(f"De esta salida solo se pueden devolver {bonito(maximo)} de {p.nombre}.", 409)
+            raise Aviso(t("De esta salida solo se pueden devolver {maximo} de {nombre}.", maximo=bonito(maximo), nombre=p.nombre), 409)
         for m, n in reversed(lotes):
             toma = min(n, resta)
             if toma > 0:

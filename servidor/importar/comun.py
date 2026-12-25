@@ -3,6 +3,7 @@ import uuid
 
 from ..models import Codigo, Producto
 from ..nucleo import validar as v
+from ..nucleo.idioma import t
 from ..stock import motor
 
 POR_DOCUMENTO = 500
@@ -22,7 +23,7 @@ def documentos(usuario, bodega, tipo, motivo, lineas, semilla, **extra):
     for i in range(0, len(lineas), POR_DOCUMENTO):
         doc, _ = motor.registrar(usuario, {
             "uid": str(uuid.uuid5(semilla, str(i))), "tipo": tipo, "motivo": motivo, "bodega": bodega.pk,
-            "lineas": lineas[i:i + POR_DOCUMENTO], "nota": "Importado desde Excel", **extra,
+            "lineas": lineas[i:i + POR_DOCUMENTO], "nota": t("Importado desde Excel"), **extra,
         })
         r.append({"id": doc.pk, "tipo": doc.tipo, "numero": doc.numero})
     return r

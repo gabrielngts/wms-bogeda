@@ -1,5 +1,6 @@
 // Avisos, botões ocupados e diálogos.
 import { h, icono } from './elementos.js';
+import { t } from './idioma.js';
 import { esperada } from './servidor.js';
 
 export function avisar(texto, malo = false) {
@@ -16,7 +17,7 @@ export function avisarFalla(e) {
 }
 
 /** Trava o botão. Se a resposta demora, o próprio botão diz que está trabalhando. */
-export function ocupado(boton, si, texto = 'Guardando…') {
+export function ocupado(boton, si, texto = t('Guardando…')) {
   if (!boton) return;
   boton.disabled = si;
   clearTimeout(boton.reloj);
@@ -25,7 +26,7 @@ export function ocupado(boton, si, texto = 'Guardando…') {
 }
 
 /** Roda f com o botão travado. O que falhar vai para `alFallar`: um aviso, ou o texto de erro do formulário. */
-export async function intentar(boton, f, texto = 'Un momento…', alFallar = avisarFalla) {
+export async function intentar(boton, f, texto = t('Un momento…'), alFallar = avisarFalla) {
   if (boton?.disabled) return undefined;
   ocupado(boton, true, texto);
   try {
@@ -43,7 +44,7 @@ export async function intentar(boton, f, texto = 'Un momento…', alFallar = avi
  * Quem escaneia não olha a tela: o Enter do leitor não pode apertar um botão do diálogo.
  * `alLeer(codigo)` recebe o que se leu com ele aberto.
  */
-export function dialogo(titulo, armar, alLeer = () => avisar('Responde esto antes de seguir leyendo.', true)) {
+export function dialogo(titulo, armar, alLeer = () => avisar(t('Responde esto antes de seguir leyendo.'), true)) {
   return new Promise((listo) => {
     let valor, leido = '';
     const d = h('dialog', { onclose: () => { d.remove(); listo(valor); } });
@@ -61,7 +62,7 @@ export function dialogo(titulo, armar, alLeer = () => avisar('Responde esto ante
     d.setAttribute('aria-label', titulo);
     d.append(
       h('header', null, h('h2', null, titulo),
-        h('button.quieto', { onclick: () => cerrar(), 'aria-label': 'Cerrar' }, icono('cerrar'))),
+        h('button.quieto', { onclick: () => cerrar(), 'aria-label': t('Cerrar') }, icono('cerrar'))),
       h('div.cuerpo', null, armar(cerrar)));
     document.body.append(d);
     d.showModal();
@@ -70,7 +71,7 @@ export function dialogo(titulo, armar, alLeer = () => avisar('Responde esto ante
 
 const parrafo = (texto) => (typeof texto === 'string' ? texto && h('p', null, texto) : texto);
 
-export const pregunta = (titulo, texto, si, no = 'Cancelar') => dialogo(titulo, (cerrar) => [
+export const pregunta = (titulo, texto, si, no = t('Cancelar')) => dialogo(titulo, (cerrar) => [
   parrafo(texto),
   h('div.botones', null, no && h('button', { onclick: () => cerrar(false) }, no),
     h('button.principal', { onclick: () => cerrar(true) }, si))]);
@@ -78,5 +79,5 @@ export const pregunta = (titulo, texto, si, no = 'Cancelar') => dialogo(titulo, 
 /** Pergunta com várias saídas: [['clave', 'Texto', 'clase'], ...]. A primeira é a principal. Devolve a chave. */
 export const escoger = (titulo, texto, salidas, alLeer) => dialogo(titulo, (cerrar) => [
   parrafo(texto),
-  h('div.pila', null, salidas.map(([k, t, clase = ''], i) =>
-    h('button', { class: i ? clase : 'principal', onclick: () => cerrar(k) }, t)))], alLeer);
+  h('div.pila', null, salidas.map(([k, nombre, clase = ''], i) =>
+    h('button', { class: i ? clase : 'principal', onclick: () => cerrar(k) }, nombre)))], alLeer);

@@ -2,6 +2,7 @@
 import { h, icono } from '../../base/elementos.js';
 import { estado, mueve } from '../../base/estado.js';
 import { num, pesos } from '../../base/formato.js';
+import { t } from '../../base/idioma.js';
 import { cabeza, letrero, listaFiltrada, listaLarga, vacio } from '../../base/partes.js';
 import { api, enBodega, red } from '../../base/servidor.js';
 import { tabla } from '../../base/tabla.js';
@@ -10,13 +11,13 @@ import { conRespaldo } from '../../local/ciclo.js';
 import { ir } from '../../marco/navegacion.js';
 import { notaGuardado } from '../comun.js';
 
-const filtros = () => [['', 'Todos'], ['bajo', 'Bajo mínimo'], ['sin', 'Sin stock'], estado.empresa.usa_lotes && ['vence', 'Por vencer'],
-  ['inactivos', 'Desactivados']].filter(Boolean);
+const filtros = () => [['', t('Todos')], ['bajo', t('Bajo mínimo')], ['sin', t('Sin stock')], estado.empresa.usa_lotes && ['vence', t('Por vencer')],
+  ['inactivos', t('Desactivados')]].filter(Boolean);
 
 const nada = (texto, filtro) => (texto || filtro
-  ? vacio('Nada por aquí', texto ? `Ningún producto coincide con «${texto}».` : 'Ningún producto en este filtro.')
-  : vacio('Todavía no hay productos', 'Solo necesitas el nombre para empezar.',
-    mueve() && h('a.boton.principal', { href: '#/productos/nuevo' }, 'Crear producto')));
+  ? vacio(t('Nada por aquí'), texto ? t('Ningún producto coincide con «{texto}».', { texto }) : t('Ningún producto en este filtro.'))
+  : vacio(t('Todavía no hay productos'), t('Solo necesitas el nombre para empezar.'),
+    mueve() && h('a.boton.principal', { href: '#/productos/nuevo' }, t('Crear producto'))));
 
 async function lista(texto, filtro) {
   const p = new URLSearchParams();
@@ -34,22 +35,22 @@ async function porLector(texto) {
 }
 
 export const productos = async ({ q }) => h('div', null,
-  cabeza('Productos', { dibujo: 'productos', acciones: mueve() && h('a.boton.principal', { href: '#/productos/nuevo' }, icono('mas1'), 'Nuevo') }),
+  cabeza(t('Productos'), { dibujo: 'productos', acciones: mueve() && h('a.boton.principal', { href: '#/productos/nuevo' }, icono('mas1'), t('Nuevo')) }),
   await listaFiltrada({
-    ruta: 'productos', q, filtros: filtros(), marcador: 'Nombre, SKU, categoría o código', nombre: 'Buscar productos',
+    ruta: 'productos', q, filtros: filtros(), marcador: t('Nombre, SKU, categoría o código'), nombre: t('Buscar productos'),
     data: { lector: '' }, mostrar: lista, alEnter: porLector,
   }));
 
-const falta = (p) => (p.disponible <= 0 ? 'sin stock' : p.bajo ? 'bajo mínimo' : '');
+const falta = (p) => (p.disponible <= 0 ? t('sin stock') : p.bajo ? t('bajo mínimo') : '');
 const tablaProductos = () => tabla([
-  ['Producto', (p) => p.nombre, '', 'minmax(150px, 4fr)'],
-  ['SKU', (p) => p.sku],
-  ['Categoría', (p) => p.categoria, 'solo-pc', 'minmax(80px, 1fr)'],
-  ['Ubicación', (p) => letrero(p.ubicacion)],
-  ['Mínimo', (p) => (p.minimo ? num(p.minimo) : ''), 'solo-pc numero'],
-  ['Precio', (p) => (p.precio ? pesos(p.precio) : ''), 'solo-pc numero'],
-  ...(estado.bodegas.length > 1 ? [['Otras bodegas', (p) => (p.en_otras ? num(p.en_otras) : ''), 'solo-pc numero']] : []),
-  ['Estado', (p) => falta(p) && h('span.estado', { class: p.disponible <= 0 ? 'malo' : 'medio' }, falta(p)), 'solo-pc'],
-  ['Disponible', (p) => [h('b.cifra', { class: falta(p) ? 'rojo' : '' }, num(p.disponible)),
-    falta(p) ? h('small.rojo.solo-movil', null, falta(p)) : p.en_otras > 0 && h('small.solo-movil', null, `${num(p.en_otras)} en otra bodega`)], 'fin'],
+  [t('Producto'), (p) => p.nombre, '', 'minmax(150px, 4fr)'],
+  [t('SKU'), (p) => p.sku],
+  [t('Categoría'), (p) => p.categoria, 'solo-pc', 'minmax(100px, 1fr)'],
+  [t('Ubicación'), (p) => letrero(p.ubicacion)],
+  [t('Mínimo'), (p) => (p.minimo ? num(p.minimo) : ''), 'solo-pc numero'],
+  [t('Precio'), (p) => (p.precio ? pesos(p.precio) : ''), 'solo-pc numero'],
+  ...(estado.bodegas.length > 1 ? [[t('Otras bodegas'), (p) => (p.en_otras ? num(p.en_otras) : ''), 'solo-pc numero']] : []),
+  [t('Estado'), (p) => falta(p) && h('span.estado', { class: p.disponible <= 0 ? 'malo' : 'medio' }, falta(p)), 'solo-pc'],
+  [t('Disponible'), (p) => [h('b.cifra', { class: falta(p) ? 'rojo' : '' }, num(p.disponible)),
+    falta(p) ? h('small.rojo.solo-movil', null, falta(p)) : p.en_otras > 0 && h('small.solo-movil', null, t('{n} en otra bodega', { n: num(p.en_otras) }))], 'fin'],
 ], (p) => ({ href: '#/productos/' + p.id }));

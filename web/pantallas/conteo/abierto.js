@@ -1,6 +1,7 @@
 // A contagem aberta desta bodega. Só dados: as telas estão ao lado.
 import { estado } from '../../base/estado.js';
 import { MOTIVO } from '../../base/formato.js';
+import { t } from '../../base/idioma.js';
 import { api, Falla, red, uuid } from '../../base/servidor.js';
 import { ahora, local } from '../../local/almacen.js';
 import { ciclo } from '../../local/ciclo.js';
@@ -37,7 +38,7 @@ export async function conteoAbierto() {
 }
 /** `que`: { alcance, valor }. `lineas`: o que já se contou em outra que fecharam antes. */
 export async function abrir(que, lineas = {}) {
-  if (!local.listo && red.sinSenal) throw new Falla('Este aparato todavía no tiene los productos. Necesita señal una vez.', 0);
+  if (!local.listo && red.sinSenal) throw new Falla(t('Este aparato todavía no tiene los productos. Necesita señal una vez.'), 0);
   const c = { uid: uuid(), id: null, bodega: estado.bodega.id, fecha: ahora(), desconocidos: [], lineas, puede_cerrar: estado.empresa.puede_ajustar, se_descarta: true, ...que };
   await guardarConteo(c);
   try {

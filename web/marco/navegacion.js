@@ -1,6 +1,7 @@
 // Qual tela mostrar para cada endereço. A tabela quem traz é app.js: assim nenhuma tela depende de outra.
 import { conRaton, h } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
+import { t } from '../base/idioma.js';
 import { vacio } from '../base/partes.js';
 import { esperada } from '../base/servidor.js';
 import { latir } from './latido.js';
@@ -32,7 +33,7 @@ function buscarRuta(camino) {
   }
   return { pantalla: noExiste, seccion: '' };
 }
-const noExiste = () => vacio('Aquí no hay nada', 'Esa página no existe o no tienes permiso para verla.', h('a.boton', { href: '#/' }, 'Ir al inicio'));
+const noExiste = () => vacio(t('Aquí no hay nada'), t('Esa página no existe o no tienes permiso para verla.'), h('a.boton', { href: '#/' }, t('Ir al inicio')));
 
 /** Mostra a tela do endereço atual. Também serve para refazê-la com o que acabou de mudar. */
 export async function repintar() {
@@ -52,7 +53,7 @@ export async function repintar() {
     nodo = await pantalla({ arg, q: new URLSearchParams(consulta) });
   } catch (e) {
     if (esperada(e).estado === 401) return;
-    nodo = vacio('No se pudo abrir', e.message, h('button', { onclick: repintar }, 'Reintentar'));
+    nodo = vacio(t('No se pudo abrir'), e.message, h('button', { onclick: repintar }, t('Reintentar')));
   }
   if (mia !== vuelta) return;
   anterior = donde;
@@ -67,7 +68,7 @@ export async function repintar() {
   main.removeAttribute('aria-busy');
   main.replaceChildren(nodo);
   latir();
-  document.title = `${main.querySelector('h1')?.textContent || 'Inicio'} · Bodega`;
+  document.title = `${main.querySelector('h1')?.textContent || t('Inicio')} · Bodega`;
   scrollTo(0, volviendo ? alturas.get(donde) || 0 : 0);
   if (conRaton()) main.querySelector('[data-foco], .lector [data-lector]')?.focus();
 }

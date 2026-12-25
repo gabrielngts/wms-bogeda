@@ -1,6 +1,6 @@
-# Bodega 1.5
+# Bodega 1.6
 
-Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. A tela está em espanhol.
+Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. Em espanhol, português e inglês.
 
 ## O que já funciona
 
@@ -18,6 +18,7 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Traslado entre bodegas, num documento só.
 - Lote e vencimento por produto. A salida escolhe sozinha o que vence primeiro.
 - Rodapé com versão, instalação e sessão. Quem dá suporte acha o cliente pelo código, sem pedir senha.
+- Espanhol, português ou inglês. Escolhe-se antes de entrar, no menu da pessoa ou em *Más*. O aparelho lembra e a conta também. Números e moeda seguem sempre o formato do Chile.
 - Claro ou escuro, como o aparelho ou à escolha da pessoa.
 - Importar de Excel ou CSV: produtos com stock inicial, ou as vendas do dia de outro sistema. Até 5.000 linhas por arquivo.
 
@@ -125,6 +126,7 @@ servidor/
   importar/      Excel e CSV
   cuentas/       entrar, usuários, bodegas e empresa
   aparato/       o que o celular baixa para trabalhar sem sinal
+  idiomas/       as mensagens do servidor em português e inglês
   pruebas/       testes
   rutas.py       junta os endereços das áreas
   config.py      ajustes
@@ -137,6 +139,7 @@ web/
   marco/         o que há em volta das telas: menu, rodapé, sessão, teclado
                  menu.js é a lista das telas: dela saem o menu, Más e a busca
   pantallas/     as telas: stock, conteo, productos, mas
+  idiomas/       os textos da tela em português e inglês
   estilo.css     cores e medidas ficam no alto, em variáveis
   tema.js        claro ou escuro, antes de pintar
   sw.js          abre o app sem sinal
@@ -144,6 +147,8 @@ web/
 ```
 
 Lista nova: `base/tabla.js` recebe as colunas e faz a tabela do PC e a ficha do celular.
+
+Texto novo: escreva em espanhol dentro de `t('Quedan {n}', { n })`. A própria frase é a chave. Ponha a tradução em `idiomas/pt.json` e `en.json`. Se faltar uma, aparece o espanhol e o teste avisa. O que a pessoa escreveu (nomes, notas) nunca passa por `t()`.
 
 Versão nova: mude `VERSION` em `servidor/nucleo/version.py`. O hash e a data saem do git na hora de ligar.
 

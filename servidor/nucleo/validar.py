@@ -6,6 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from .idioma import t
 
 MIL = Decimal("0.001")
 DIEZMIL = Decimal("0.0001")
@@ -13,9 +14,10 @@ TOPE = Decimal("99999999")
 
 
 class Aviso(Exception):
-    """Erro esperado. `texto` vai para a tela como está."""
+    """Erro esperado. `texto` vai para a tela, no idioma de quem pediu. Com partes que mudam, já chega traduzido por t()."""
 
     def __init__(self, texto, estado=400, codigo="", **datos):
+        texto = t(texto)
         super().__init__(texto)
         self.texto, self.estado, self.codigo, self.datos = texto, estado, codigo, datos
 
@@ -24,12 +26,12 @@ def texto(valor, campo, maximo=160, obligatorio=False):
     if valor is None:
         valor = ""
     if not isinstance(valor, str):
-        raise Aviso(f"Revisa el campo {campo}.")
+        raise Aviso(t("Revisa el campo {campo}.", campo=t(campo)))
     valor = " ".join(valor.replace("\x00", "").split())
     if obligatorio and not valor:
-        raise Aviso(f"Falta {campo}.")
+        raise Aviso(t("Falta {campo}.", campo=t(campo)))
     if len(valor) > maximo:
-        raise Aviso(f"El campo {campo} es muy largo (máximo {maximo} letras).")
+        raise Aviso(t("El campo {campo} es muy largo (máximo {maximo} letras).", campo=t(campo), maximo=maximo))
     return valor
 
 
@@ -54,22 +56,22 @@ def clave_nueva(valor, usuario):
 
 def numero(valor, campo, minimo=Decimal(0), paso=MIL):
     if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
-        raise Aviso(f"Revisa el número en {campo}.")
+        raise Aviso(t("Revisa el número en {campo}.", campo=t(campo)))
     try:
         n = Decimal(str(valor).strip())
     except InvalidOperation:
-        raise Aviso(f"Revisa el número en {campo}.") from None
+        raise Aviso(t("Revisa el número en {campo}.", campo=t(campo))) from None
     if not n.is_finite() or n > TOPE or n < minimo:
-        raise Aviso(f"Revisa el número en {campo}.")
+        raise Aviso(t("Revisa el número en {campo}.", campo=t(campo)))
     if n != n.quantize(paso):
-        raise Aviso(f"Demasiados decimales en {campo}.")
+        raise Aviso(t("Demasiados decimales en {campo}.", campo=t(campo)))
     return n.quantize(paso)
 
 
 def positivo(valor, campo):
     n = numero(valor, campo)
     if n == 0:
-        raise Aviso(f"La cantidad de {campo} debe ser mayor que cero.")
+        raise Aviso(t("La cantidad de {campo} debe ser mayor que cero.", campo=t(campo)))
     return n
 
 
@@ -94,7 +96,7 @@ def mismo_codigo(codigo):
 
 def si_no(valor, campo):
     if not isinstance(valor, bool):
-        raise Aviso(f"Revisa el campo {campo}.")
+        raise Aviso(t("Revisa el campo {campo}.", campo=t(campo)))
     return valor
 
 
@@ -113,13 +115,13 @@ def clave_unica(valor):
 
 def entero(valor, campo):
     if isinstance(valor, bool) or not isinstance(valor, (int, str)):
-        raise Aviso(f"Revisa {campo}.")
+        raise Aviso(t("Revisa {campo}.", campo=t(campo)))
     try:
         n = int(valor)
     except ValueError:
-        raise Aviso(f"Revisa {campo}.") from None
+        raise Aviso(t("Revisa {campo}.", campo=t(campo))) from None
     if not 0 <= n < 2**62:
-        raise Aviso(f"Revisa {campo}.")
+        raise Aviso(t("Revisa {campo}.", campo=t(campo)))
     return n
 
 
@@ -129,23 +131,23 @@ def dia(valor, campo):
     except (TypeError, ValueError):
         d = None
     if not d or not 2000 <= d.year <= 2100:  # «0027» é um ano digitado pela metade
-        raise Aviso(f"Revisa la fecha en {campo}.")
+        raise Aviso(t("Revisa la fecha en {campo}.", campo=t(campo)))
     return d
 
 
 def lista(valor, campo, maximo=500):
     if not isinstance(valor, list) or not all(isinstance(x, dict) for x in valor):
-        raise Aviso(f"Revisa {campo}.")
+        raise Aviso(t("Revisa {campo}.", campo=t(campo)))
     if len(valor) > maximo:
-        raise Aviso(f"Son demasiados {campo} de una vez (máximo {maximo}).")
+        raise Aviso(t("Son demasiados {campo} de una vez (máximo {maximo}).", campo=t(campo), maximo=maximo))
     return valor
 
 
 def bonito(n):
     """3.000 -> 3 · 2.500 -> 2,5 (como se escribe en Chile)."""
     n = Decimal(n)
-    t = f"{n:,.3f}".rstrip("0").rstrip(".") if n % 1 else f"{int(n):,}"
-    return t.replace(",", "·").replace(".", ",").replace("·", ".")
+    r = f"{n:,.3f}".rstrip("0").rstrip(".") if n % 1 else f"{int(n):,}"
+    return r.replace(",", "·").replace(".", ",").replace("·", ".")
 
 
 def campos(datos, **como):
@@ -156,7 +158,7 @@ def campos(datos, **como):
 def enteras(producto, *cantidades):
     """O que se conta em unidades não tem metade."""
     if producto.unidad == "UN" and any(n % 1 for n in cantidades):
-        raise Aviso(f"{producto.nombre} se cuenta en unidades enteras.")
+        raise Aviso(t("{nombre} se cuenta en unidades enteras.", nombre=producto.nombre))
 
 
 def sumar(pares):

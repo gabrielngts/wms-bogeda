@@ -2,11 +2,12 @@
 import { intentar } from './avisos.js';
 import { h, icono } from './elementos.js';
 import { claveEn, corta, num, varios } from './formato.js';
+import { t } from './idioma.js';
 
 /** `dibujo`: o ícone de uma tela do menu. No PC ela tem os botões à esquerda e o nome à direita, sem «voltar». */
 export function cabeza(titulo, { volver, acciones, bajo, dibujo } = {}) {
   return h('header.cabeza', { class: dibujo ? 'tope' : '' },
-    volver && h('a.quieto', { href: volver, 'aria-label': 'Volver' }, icono('volver')),
+    volver && h('a.quieto', { href: volver, 'aria-label': t('Volver') }, icono('volver')),
     h('div', null, h('h1', null, titulo), bajo && h('p', null, bajo)),
     acciones && h('div.acciones', null, acciones), dibujo && icono(dibujo));
 }
@@ -18,12 +19,12 @@ export const vacio = (titulo, texto, ...acciones) =>
 export const par = (nombre, valor, clase = '') => h('div.par', { class: clase }, h('span', null, nombre), h('b', null, valor));
 
 /** Os títulos das colunas. Quem usa leitor de tela já ouve o nome em cada linha. */
-export const titulos = (...textos) => h('div.titulos', { 'aria-hidden': 'true' }, textos.map((t) => h('span', null, t)));
+export const titulos = (...textos) => h('div.titulos', { 'aria-hidden': 'true' }, textos.map((x) => h('span', null, x)));
 
 /** Quantidade com «−» e «+» dos lados. `mover(±1)`. */
 export const conPasos = (control, mover, clase = '') => h('div.cuenta', { class: clase },
-  h('button', { 'aria-label': 'Uno menos', onclick: () => mover(-1) }, icono('menos')), control,
-  h('button', { 'aria-label': 'Uno más', onclick: () => mover(1) }, icono('mas1')));
+  h('button', { 'aria-label': t('Uno menos'), onclick: () => mover(-1) }, icono('menos')), control,
+  h('button', { 'aria-label': t('Uno más'), onclick: () => mover(1) }, icono('mas1')));
 
 /** Mostra a linha que acabou de mudar e a faz piscar. */
 export function destacar(nodo) {
@@ -36,14 +37,15 @@ export function destacar(nodo) {
 /** Lista curta de lotes. `n` nulo não mostra quantidade. */
 export const etiquetaLotes = (lotes, hoy, avisa = 0) => lotes.length > 0 && h('div.lotes', null, lotes.map(([lote, vence, n]) =>
   h('span.lote', { class: !vence ? '' : vence < hoy ? 'vencido' : avisa && vence <= claveEn(avisa) ? 'vence' : '' },
-    h('b', null, lote || 'sin lote'), vence && ` ${vence < hoy ? 'venció' : 'vence'} ${corta(vence)}`, n !== null && n !== undefined && ` · ${num(n)}`)));
+    h('b', null, lote || t('sin lote')), vence && ` ${vence < hoy ? t('venció {fecha}', { fecha: corta(vence) }) : t('vence {fecha}', { fecha: corta(vence) })}`,
+      n !== null && n !== undefined && ` · ${num(n)}`)));
 
 /** Etiqueta da estante: o corredor (o que vem antes do primeiro guion) vai na cabeça, com uma de seis cores. */
 export function letrero(ubicacion) {
   if (!ubicacion) return ubicacion;
   const [pasillo, ...resto] = ubicacion.split('-');
   const color = [...pasillo.trim().toUpperCase()].reduce((s, c) => s + c.codePointAt(0), 0) % 6;
-  return h('span.letrero', { title: 'Ubicación', data: { pasillo: color } }, h('i', null, pasillo),
+  return h('span.letrero', { title: t('Ubicación'), data: { pasillo: color } }, h('i', null, pasillo),
     resto.length > 0 && [h('span.oculto', null, '-'), resto.join('-')]);
 }
 
@@ -51,14 +53,14 @@ export function letrero(ubicacion) {
 export async function listaLarga(traer, fila, alVacio, envoltura = h('div.lista'), cosas = null) {
   const caja = h('div'), cuenta = h('span');
   let pagina = 0, puestas = 0, total = 0;
-  const mas = h('button.ancho', { onclick: () => intentar(mas, poner) }, 'Ver más');
+  const mas = h('button.ancho', { onclick: () => intentar(mas, poner) }, t('Ver más'));
   async function poner() {
     const r = await traer(pagina++);
     envoltura.append(...r.filas.flatMap(fila));
     mas.hidden = !r.hay_mas;
     puestas += r.filas.length;
     total = r.total ?? total;
-    if (cosas) cuenta.textContent = puestas < total ? `${num(puestas)} de ${varios(total, ...cosas)}` : varios(puestas, ...cosas);
+    if (cosas) cuenta.textContent = puestas < total ? t('{puestas} de {cuantos}', { puestas: num(puestas), cuantos: varios(total, ...cosas) }) : varios(puestas, ...cosas);
     if (pagina === 1 && !r.filas.length) caja.replaceChildren(alVacio());
   }
   caja.append(envoltura, h('div.pie-lista', null, cuenta, mas));
@@ -86,13 +88,13 @@ export async function listaFiltrada({ ruta, q, filtros, marcador, nombre, mostra
     },
     ...props,
   });
-  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, filtros.map(([v, t]) =>
+  const chips = h('div.fichas', { role: 'group', 'aria-label': t('Filtro') }, filtros.map(([v, titulo]) =>
     h('button', { 'aria-pressed': String(v === filtro), onclick: (ev) => {
       filtro = v;
       sessionStorage.setItem(recuerdo, v);
       [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
       cargar();
-    } }, t)));
+    } }, titulo)));
   async function cargar() {
     const mio = ++turno, texto = input.value.trim(), p = new URLSearchParams();
     if (texto) p.set('q', texto);
@@ -109,7 +111,7 @@ export async function listaFiltrada({ ruta, q, filtros, marcador, nombre, mostra
 export function pieConErrores(resumen, ...botones) {
   const errores = h('div.errores', { hidden: true, role: 'alert' });
   return Object.assign(h('div.pie', null, errores, resumen, h('div.botones', null, botones)), {
-    decir: (texto) => { errores.replaceChildren(...texto.split('\n').map((t) => h('p', null, t))); errores.hidden = false; },
+    decir: (texto) => { errores.replaceChildren(...texto.split('\n').map((x) => h('p', null, x))); errores.hidden = false; },
     callar: () => { errores.hidden = true; },
   });
 }

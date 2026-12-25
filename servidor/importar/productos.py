@@ -8,27 +8,28 @@ from django.db import connection
 from ..models import Codigo, Movimiento, Producto, ProductoBodega, Registro
 from ..nucleo import validar as v
 from ..nucleo.base import tocar
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from . import archivo as celda
 from .comun import documentos, mapas
 
 # campo -> (nome na tela, títulos que costumam aparecer nas planilhas)
 CAMPOS = {
-    "nombre": ("Nombre", "nombre producto descripcion articulo detalle item glosa"),
+    "nombre": ("Nombre", "nombre producto descripcion articulo detalle item glosa nome descricao produto artigo name product description title"),
     "codigo": ("Código de barra", "codigodebarra codigodebarras codigobarra codigobarras codbarra codbarras ean ean13 upc barcode gtin"),
-    "sku": ("SKU", "sku codigo codigointerno codinterno cod referencia ref codigoproducto"),
-    "stock": ("Stock", "stock cantidad cant existencia existencias saldo unidades stockactual inventario"),
-    "precio": ("Precio con IVA", "precio pvp precioventa preciodeventa precioconiva preciobruto valorventa valor"),
-    "costo": ("Costo sin IVA", "costo costoneto costounitario costopromedio preciocosto preciocompra preciodecompra"),
-    "categoria": ("Categoría", "categoria familia rubro linea grupo tipo tipodeproducto"),
-    "unidad": ("Se mide en", "unidad unidadmedida unidaddemedida medida um"),
-    "ubicacion": ("Ubicación", "ubicacion pasillo estante ubic"),
-    "minimo": ("Mínimo", "minimo stockminimo min stockcritico"),
-    "maximo": ("Máximo", "maximo stockmaximo max"),
+    "sku": ("SKU", "sku codigo codigointerno codinterno cod referencia ref codigoproducto codigoproduto code itemcode productcode reference"),
+    "stock": ("Stock", "stock cantidad cant existencia existencias saldo unidades stockactual inventario estoque quantidade qtd quantity qty onhand inventory"),
+    "precio": ("Precio con IVA", "precio pvp precioventa preciodeventa precioconiva preciobruto valorventa valor preco precovenda precodevenda price saleprice sellingprice retailprice"),
+    "costo": ("Costo sin IVA", "costo costoneto costounitario costopromedio preciocosto preciocompra preciodecompra custo precocusto precodecusto custounitario cost unitcost costprice"),
+    "categoria": ("Categoría", "categoria familia rubro linea grupo tipo tipodeproducto category family group"),
+    "unidad": ("Se mide en", "unidad unidadmedida unidaddemedida medida um unidade unidadedemedida unit uom unitofmeasure"),
+    "ubicacion": ("Ubicación", "ubicacion pasillo estante ubic localizacao corredor prateleira location shelf bin aisle"),
+    "minimo": ("Mínimo", "minimo stockminimo min stockcritico estoqueminimo minimum minstock"),
+    "maximo": ("Máximo", "maximo stockmaximo max estoquemaximo maximum maxstock"),
 }
 OBLIGATORIOS = ("nombre",)
-EJEMPLO = [["Nombre", "Código de barra", "SKU", "Stock", "Precio con IVA", "Costo sin IVA", "Categoría",
-            "Ubicación", "Mínimo", "Máximo"],
+TITULO = "Productos"
+EJEMPLO = [["nombre", "codigo", "sku", "stock", "precio", "costo", "categoria", "ubicacion", "minimo", "maximo"],
            ["Aceite 1 L", "7800001000019", "ACE01", 24, 1990, 1150, "Abarrotes", "A-03", 20, 80]]
 UNIDADES = {"KG": "KG", "KILO": "KG", "KILOS": "KG", "KGS": "KG", "LT": "LT", "L": "LT", "LITRO": "LT",
             "LITROS": "LT", "LTS": "LT", "MT": "MT", "M": "MT", "METRO": "MT", "METROS": "MT", "MTS": "MT"}
@@ -45,7 +46,7 @@ def leer(empresa, usuario, bodega, filas, datos, grabar):
         try:
             p, c = _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos)
             if p and p.controla_lote and c.get("stock") and p.pk not in con_historia:
-                raise Aviso(f"{p.nombre} tiene vencimiento: registra su stock con una entrada")
+                raise Aviso(t("{nombre} tiene vencimiento: registra su stock con una entrada", nombre=p.nombre))
             buenas.append((n, p, c))
         except Aviso as a:
             problemas.append({"fila": n, "texto": a.texto})
@@ -69,29 +70,29 @@ def leer(empresa, usuario, bodega, filas, datos, grabar):
 
 def _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos):
     c = {
-        "nombre": v.texto(celda.como_texto(f.get("nombre")), "nombre", 160),
+        "nombre": v.texto(celda.como_texto(f.get("nombre")), "el nombre", 160),
         "sku": celda.codigo(f.get("sku"))[:40], "codigo": celda.codigo(f.get("codigo")),
-        "categoria": v.texto(celda.como_texto(f.get("categoria")), "categoría", 60),
-        "ubicacion": v.texto(celda.como_texto(f.get("ubicacion")), "ubicación", 40),
+        "categoria": v.texto(celda.como_texto(f.get("categoria")), "la categoría", 60),
+        "ubicacion": v.texto(celda.como_texto(f.get("ubicacion")), "la ubicación", 40),
     }
     p = por_codigo[c["codigo"]][0] if c["codigo"] in por_codigo else None
     q = por_sku.get(c["sku"].lower()) if c["sku"] else None
     if p and q and p.pk != q.pk:
-        raise Aviso(f"el código es de {p.nombre} y el SKU es de {q.nombre}")
+        raise Aviso(t("el código es de {uno} y el SKU es de {otro}", uno=p.nombre, otro=q.nombre))
     p = p or q
     for otro in (por_sku.get(c["codigo"].lower()), por_codigo.get(c["sku"], [None])[0]):
         if otro and otro is not p:
-            raise Aviso(f"ese código ya es de {otro.nombre}")
+            raise Aviso(t("ese código ya es de {nombre}", nombre=otro.nombre))
     if not p and not c["sku"] and not c["codigo"]:
         p = por_nombre.get(c["nombre"].lower())
     if not p and not c["nombre"]:
         raise Aviso("falta el nombre")
     if p and not p.activo:
-        raise Aviso(f"{p.nombre} está desactivado")
+        raise Aviso(t("{nombre} está desactivado", nombre=p.nombre))
     if celda.hay(f.get("unidad")):
         c["unidad"] = UNIDADES.get(re.sub(r"[^A-Z]", "", str(f["unidad"]).upper()), "UN")
     if p and c.get("unidad", "UN") not in ("UN", p.unidad):
-        raise Aviso(f"{p.nombre} se mide distinto en la app. Cámbialo en su ficha")
+        raise Aviso(t("{nombre} se mide distinto en la app. Cámbialo en su ficha", nombre=p.nombre))
     unidad = p.unidad if p else c.get("unidad", "UN")
     if "precio" in f:
         precio = celda.precio(f["precio"])
@@ -107,15 +108,15 @@ def _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos):
     if c.get("maximo") and c["maximo"] < c.get("minimo", 0):
         raise Aviso("el máximo es menor que el mínimo")
     # Repetido dentro do próprio arquivo.
-    llaves = [("código", max(v.mismo_codigo(c["codigo"]))), ("SKU", c["sku"].lower())]
+    llaves = [(t("código"), max(v.mismo_codigo(c["codigo"]))), ("SKU", c["sku"].lower())]
     if not c["sku"] and not c["codigo"]:
-        llaves.append(("nombre", c["nombre"].lower()))
+        llaves.append((t("nombre"), c["nombre"].lower()))
     if p:
-        llaves.append(("producto", p.pk))
+        llaves.append((t("producto"), p.pk))
     llaves = [k for k in llaves if k[1]]
     for k in llaves:
         if k in vistos:
-            raise Aviso(f"{k[0]} repetido, ya está en la fila {vistos[k]}")
+            raise Aviso(t("{campo} repetido, ya está en la fila {n}", campo=k[0], n=vistos[k]))
     vistos.update(dict.fromkeys(llaves, n))
     return p, c
 

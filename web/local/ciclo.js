@@ -1,5 +1,6 @@
 // O ciclo: abrir o que há no aparelho, subir o que falta e baixar o que mudou.
 import { estado } from '../base/estado.js';
+import { t } from '../base/idioma.js';
 import { api, Falla, red, sesion } from '../base/servidor.js';
 import {
   abrirAlmacen, borrarAlmacen, cerrarAlmacen, deQuien, esDe, escribir, FORMATO, guardarDatos, local,
@@ -117,7 +118,7 @@ export async function conRespaldo(pedir, aqui) {
 /** Registra algo que muda estoque. Se já faltava subir algo, vai primeiro: a ordem importa. */
 export async function mandar(ruta, datos) {
   if (red.sinSenal || enEspera()) await ciclo();
-  if (red.sinSenal && local.listo) throw new Falla('Sin señal.', 0);
+  if (red.sinSenal && local.listo) throw new Falla(t('Sin señal.'), 0);
   return api('POST', ruta, datos);
 }
 /** Não houve resposta, mas este aparelho sabe guardar para depois. */

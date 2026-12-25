@@ -4,6 +4,7 @@ import { atajos, conRaton, escuchar, h, icono } from '../../base/elementos.js';
 import { esAdmin, estado, todasLasBodegas } from '../../base/estado.js';
 import { juntar, medida, MOTIVO, num, pesos, TIPO, varios } from '../../base/formato.js';
 import { campo, elegir, escrito } from '../../base/formularios.js';
+import { t } from '../../base/idioma.js';
 import { destacar, pieConErrores, titulos } from '../../base/partes.js';
 import { buscador } from '../../lector/buscador.js';
 import { siSeBorra } from '../../local/borrador.js';
@@ -15,6 +16,9 @@ import { motivosDe, Movimiento } from './movimiento.js';
 import { registro } from './registrar.js';
 
 const CAMPOS = { cantidad: 'input', dinero: '.dinero input', lote: '.lote-linea input', contacto: '.contacto select', ruta: '.ruta select' };
+
+const REGISTRAR = { entrada: t('Registrar entrada'), salida: t('Registrar salida'), traslado: t('Registrar traslado') };
+const QUE_HACEMOS = { entrada: t('¿Qué hacemos con esta entrada?'), salida: t('¿Qué hacemos con esta salida?'), traslado: t('¿Qué hacemos con este traslado?') };
 
 export async function mover({ arg: tipo, q }) {
   const m = new Movimiento(tipo), { entra, traslado } = m;
@@ -30,7 +34,7 @@ export async function mover({ arg: tipo, q }) {
   const caja = { lugar: h('div'), contacto: h('div.contacto'), externo: h('div.larga'), nota: h('div.larga') };
   const deDonde = h('p'), lista = h('div.lineas');
   const motivo = elegir(motivosDe(tipo).map((x) => [x, MOTIVO[x]]), m.b.motivo, {
-    'aria-label': 'Motivo', onchange: () => { m.b.motivo = motivo.value; guardar(); segunMotivo(); },
+    'aria-label': t('Motivo'), onchange: () => { m.b.motivo = motivo.value; guardar(); segunMotivo(); },
   });
   const lugar = (clave, bodegas) => elegir(bodegas.map((x) => [x.id, x.nombre]), m.b[clave], {
     onchange: (ev) => { m.b[clave] = Number(ev.target.value); guardar(); alCambiarLugar(); },
@@ -43,7 +47,7 @@ export async function mover({ arg: tipo, q }) {
     poner('externo', reglas.externo, { maxLength: 40, inputMode: 'numeric' });
     poner('nota', reglas.nota, { maxLength: 300 });
     if (m.deDanados) m.b.de ||= estado.bodega.id;
-    caja.lugar.replaceChildren(...(m.deDanados ? [campo('Sale de', lugar('de', [estado.bodega, estado.danados]))] : []));
+    caja.lugar.replaceChildren(...(m.deDanados ? [campo(t('Sale de'), lugar('de', [estado.bodega, estado.danados]))] : []));
     lista.classList.toggle('sin-precio', !entra && !m.esVenta);
     btnPendiente.hidden = !m.deja;
     if (m.deja) btnPendiente.replaceChildren(m.deja.boton, h('kbd', null, 'F9'));
@@ -60,11 +64,11 @@ export async function mover({ arg: tipo, q }) {
     if (rol !== rolPuesto) return; // mudou de motivo enquanto esperava
     s.addEventListener('change', () => { m.b.contacto = s.value; guardar(); });
     m.b.contacto = s.value;
-    caja.contacto.replaceChildren(campo(rol === 'proveedor' ? 'Proveedor' : estado.empresa.usa_pedidos ? 'Cliente' : 'Cliente (opcional)', s));
+    caja.contacto.replaceChildren(campo(rol === 'proveedor' ? t('Proveedor') : estado.empresa.usa_pedidos ? t('Cliente') : t('Cliente (opcional)'), s));
   }
   /** Mudou de onde sai: tudo que a linha diz sobre estoque muda. */
   function alCambiarLugar() {
-    deDonde.textContent = traslado ? '' : entra ? `Llega a ${estado.bodega.nombre}` : `Sale de ${m.nombreDe(m.origen)}`;
+    deDonde.textContent = traslado ? '' : entra ? t('Llega a {nombre}', { nombre: estado.bodega.nombre }) : t('Sale de {bodega}', { bodega: m.nombreDe(m.origen) });
     m.refrescar();
     nodos.forEach((n) => n.pintar());
     sumar();
@@ -86,7 +90,7 @@ export async function mover({ arg: tipo, q }) {
     lista[donde](nodos.get(x));
   };
   function agregar(p, factor = 1, codigo = '') {
-    if (p.activo === false) { pie.decir(`${p.nombre} está desactivado.`); return undefined; }
+    if (p.activo === false) { pie.decir(t('{nombre} está desactivado.', { nombre: p.nombre })); return undefined; }
     hecho.hidden = true;
     pie.callar();
     const x = m.sumar(p, factor);
@@ -100,15 +104,16 @@ export async function mover({ arg: tipo, q }) {
   }
 
   // ---------------------------------------------- rodapé
-  const nadie = h('p.guia', null, 'Lee el código de un producto o búscalo por nombre. Si lo lees otra vez, suma uno más.');
+  const nadie = h('p.guia', null, t('Lee el código de un producto o búscalo por nombre. Si lo lees otra vez, suma uno más.'));
   const resumen = h('div.resumen'), hecho = h('div.hecho', { hidden: true, role: 'status' });
   function sumar() {
     const { productos, unidades, total, neto } = m.totales();
     nadie.hidden = m.lineas.length > 0;
     pie.hidden = !m.lineas.length;
     resumen.replaceChildren(h('span', null, juntar(varios(productos, 'producto', 'productos'), unidades && medida(unidades, 'UN'))));
-    if (entra && (esAdmin() || m.lineas.some((x) => x.costo))) resumen.append(h('span', null, 'Neto ', h('b', null, pesos(total))));
-    if (m.esVenta) resumen.append(h('span.solo-pc', null, `Neto ${pesos(neto)} · IVA ${pesos(total - neto)}`), h('span', null, 'Total ', h('b', null, pesos(total))));
+    if (entra && (esAdmin() || m.lineas.some((x) => x.costo))) resumen.append(h('span', null, t('Neto'), ' ', h('b', null, pesos(total))));
+    if (m.esVenta) resumen.append(h('span.solo-pc', null, t('Neto {neto} · IVA {iva}', { neto: pesos(neto), iva: pesos(total - neto) })),
+      h('span', null, t('Total'), ' ', h('b', null, pesos(total))));
   }
   function vaciar() {
     m.vaciar();
@@ -126,13 +131,14 @@ export async function mover({ arg: tipo, q }) {
   }
   async function cancelar() {
     if (!m.lineas.length) { ir(''); return; }
-    const que = await escoger(`¿Qué hacemos con ${traslado ? 'este' : 'esta'} ${tipo}?`,
-      `Tiene ${varios(m.lineas.length, 'producto', 'productos')} y todavía no se registra.`, [['dejar', 'Dejarlo para después'], ['borrar', 'Descartarlo']]);
+    const que = await escoger(QUE_HACEMOS[tipo],
+      t('Tiene {cuantos} y todavía no se registra.', { cuantos: varios(m.lineas.length, 'producto', 'productos') }),
+        [['dejar', t('Dejarlo para después')], ['borrar', t('Descartarlo')]]);
     if (que === 'borrar') vaciar();
     if (que) ir('');
   }
   const { registrar, dejarPendiente } = registro(m, {
-    vaciar, refrescar, decir: (t) => pie.decir(t), callar: () => pie.callar(),
+    vaciar, refrescar, decir: (texto) => pie.decir(texto), callar: () => pie.callar(),
     ocupar(si) {
       btnPendiente.disabled = zona.inert = si;
       ocupado(btn, si);
@@ -143,32 +149,32 @@ export async function mover({ arg: tipo, q }) {
       (x ? nodos.get(x) : zona).querySelector(CAMPOS[en])?.focus();
     },
     hecho(titulo, texto, href) {
-      hecho.replaceChildren(icono('bien'), h('span', null, h('b', null, titulo), h('small', null, texto)), h('a.boton', { href }, 'Ver'));
+      hecho.replaceChildren(icono('bien'), h('span', null, h('b', null, titulo), h('small', null, texto)), h('a.boton', { href }, t('Ver')));
       hecho.hidden = false;
       scrollTo(0, 0);
     },
   });
 
   // ---------------------------------------------- montagem
-  const btn = h('button.principal', { onclick: registrar }, `Registrar ${tipo}`, h('kbd', null, 'F10'));
+  const btn = h('button.principal', { onclick: registrar }, REGISTRAR[tipo], h('kbd', null, 'F10'));
   const btnPendiente = h('button.deja', { hidden: true, onclick: dejarPendiente });
-  const pie = pieConErrores(resumen, h('button', { onclick: cancelar }, 'Cancelar', h('kbd', null, 'Esc')), btnPendiente, btn);
+  const pie = pieConErrores(resumen, h('button', { onclick: cancelar }, t('Cancelar'), h('kbd', null, 'Esc')), btnPendiente, btn);
   const lector = buscador({ alElegir: agregar, seguido: true, crear: (codigo) => irACrear(codigo, tipo) });
   const zona = h('div.mover', { class: tipo },
     h('header.cabeza', null,
-      h('button.quieto.solo-movil', { 'aria-label': 'Cerrar', onclick: cancelar }, icono('cerrar')),
+      h('button.quieto.solo-movil', { 'aria-label': t('Cerrar'), onclick: cancelar }, icono('cerrar')),
       h('div', null, h('h1', null, TIPO[tipo.toUpperCase()]), deDonde)),
     hecho,
     h('div.papel.datos-doc', null,
-      traslado ? h('div.ruta.larga', null, campo('De', lugar('de', todasLasBodegas())),
-        campo('A', lugar('a', [...(m.b.a ? [] : [{ id: '', nombre: 'Elige la bodega' }]), ...todasLasBodegas()])))
-        : campo('Motivo', motivo),
+      traslado ? h('div.ruta.larga', null, campo(t('De'), lugar('de', todasLasBodegas())),
+        campo(t('A'), lugar('a', [...(m.b.a ? [] : [{ id: '', nombre: t('Elige la bodega') }]), ...todasLasBodegas()])))
+        : campo(t('Motivo'), motivo),
       caja.lugar, caja.contacto, caja.externo, caja.nota),
     h('div.lector', null, lector),
     nadie,
-    titulos('Producto', 'Cantidad', entra ? 'Costo' : traslado ? '' : 'Precio', traslado ? '' : 'Total', 'Quedan', ''),
+    titulos(t('Producto'), t('Cantidad'), entra ? t('Costo') : traslado ? '' : t('Precio'), traslado ? '' : t('Total'), t('Quedan'), ''),
     lista, pie,
-    traslado && h('p.nota', null, 'Si mueves mercadería por la calle, el SII exige guía de despacho.'));
+    traslado && h('p.nota', null, t('Si mueves mercadería por la calle, el SII exige guía de despacho.')));
 
   atajos(zona, { F10: registrar, F9: dejarPendiente, Escape: cancelar });
   escuchar(zona, 'storage', siSeBorra(tipo, (uid) => {

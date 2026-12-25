@@ -10,10 +10,11 @@ from django.urls import path
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, bodega_de, turno
 from ..nucleo.http import admin, ruta
+from ..nucleo.idioma import t, usar_el_de
 from ..nucleo.validar import Aviso
 from . import archivo, productos, ventas
 
-# Cada tipo traz CAMPOS, OBLIGATORIOS, EJEMPLO e leer(). Um tipo novo é um arquivo novo.
+# Cada tipo traz TITULO, CAMPOS, OBLIGATORIOS, EJEMPLO e leer(). Um tipo novo é um arquivo novo.
 TIPOS = {"productos": productos, "ventas": ventas}
 
 
@@ -24,7 +25,7 @@ def importar(request, datos):
     campos, obligatorios = TIPOS[tipo].CAMPOS, TIPOS[tipo].OBLIGATORIOS
     hojas, hoja, filas = archivo.leer_archivo(datos.get("archivo"), datos.get("hoja"))
     inicio = archivo.titulos(filas)
-    titulos = [str(t).strip()[:60] if archivo.hay(t) else "" for t in filas[inicio]]
+    titulos = [str(x).strip()[:60] if archivo.hay(x) else "" for x in filas[inicio]]
     columnas = datos.get("columnas")
     if columnas is None:
         columnas = archivo.adivinar(campos, titulos)
@@ -33,11 +34,11 @@ def importar(request, datos):
     columnas = {k: v.entero(i, "las columnas") for k, i in columnas.items() if k in campos and i not in (None, "")}
     if any(i >= len(titulos) for i in columnas.values()):
         raise Aviso("Revisa las columnas.")
-    faltan = [campos[k][0] for k in obligatorios if k not in columnas]
+    faltan = [t(campos[k][0]) for k in obligatorios if k not in columnas]
     bodega = bodega_de(usuario, datos.get("bodega"))
     base = {
         "hojas": hojas, "hoja": hoja, "titulos": titulos, "columnas": columnas, "faltan": faltan,
-        "campos": [{"k": k, "nombre": n, "obligatorio": k in obligatorios} for k, (n, _) in campos.items()],
+        "campos": [{"k": k, "nombre": t(n), "obligatorio": k in obligatorios} for k, (n, _) in campos.items()],
         "correctos": 0, "problemas": [], "hecho": False,
     }
     if faltan:
@@ -61,7 +62,9 @@ def planilla(request, tipo):
     """Exemplo para baixar. Não tem dado de ninguém, por isso não pede sessão."""
     if tipo not in TIPOS:
         raise Http404
-    r = HttpResponse(archivo.escribir(tipo.capitalize(), TIPOS[tipo].EJEMPLO),
+    usar_el_de(request)
+    de, (columnas, *filas) = TIPOS[tipo], TIPOS[tipo].EJEMPLO
+    r = HttpResponse(archivo.escribir(t(de.TITULO), [[t(de.CAMPOS[k][0]) for k in columnas], *filas]),
                      content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     r["Content-Disposition"] = f'attachment; filename="{tipo}.xlsx"'
     return r

@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from ..models import Documento, Linea, Saldo
 from ..nucleo import validar as v
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso, bonito
 from . import archivo as celda
 from .archivo import MAX_FILAS
@@ -18,12 +19,13 @@ from .comun import POR_DOCUMENTO, documentos, mapas
 _ESPACIO = uuid.UUID("6f0f6b0e-3c1e-4a57-9d0a-5d1f0c7a2b11")
 # campo -> (nome na tela, títulos que costumam aparecer nas planilhas)
 CAMPOS = {
-    "codigo": ("Código o SKU", "codigodebarra codigodebarras codigobarra codigobarras codbarra codbarras ean barcode sku codigo codigointerno cod referencia codigoproducto"),
-    "cantidad": ("Cantidad vendida", "cantidad cant unidades vendidas cantidadvendida qty"),
-    "precio": ("Precio con IVA", "precio pvp precioventa preciounitario preciobruto precioconiva"),
+    "codigo": ("Código o SKU", "codigodebarra codigodebarras codigobarra codigobarras codbarra codbarras ean barcode sku codigo codigointerno cod referencia codigoproducto codigoproduto code itemcode productcode"),
+    "cantidad": ("Cantidad vendida", "cantidad cant unidades vendidas cantidadvendida qty quantidade qtd quantidadevendida quantity sold quantitysold"),
+    "precio": ("Precio con IVA", "precio pvp precioventa preciounitario preciobruto precioconiva preco precovenda precodevenda price saleprice sellingprice"),
 }
 OBLIGATORIOS = ("codigo", "cantidad")
-EJEMPLO = [["Código", "Cantidad", "Precio"], ["7800001000019", 6, 1990], ["ACE01", 2, 1990]]
+TITULO = "Ventas"
+EJEMPLO = [["codigo", "cantidad", "precio"], ["7800001000019", 6, 1990], ["ACE01", 2, 1990]]
 
 
 def leer(empresa, usuario, bodega, filas, datos, grabar):
@@ -42,14 +44,14 @@ def leer(empresa, usuario, bodega, filas, datos, grabar):
                 raise Aviso("falta el código")
             p, factor = por_codigo.get(codigo) or (por_sku.get(codigo.lower()), 1)
             if not p:
-                raise Aviso(f"no existe el código {codigo}")
+                raise Aviso(t("no existe el código {codigo}", codigo=codigo))
             if not cantidad:
                 raise Aviso("cantidad vacía")
             if cantidad < 0:
                 raise Aviso("cantidad negativa: registra la devolución aparte")
             cantidad = (cantidad * factor).quantize(v.MIL, ROUND_HALF_UP)
             if p.unidad == "UN" and cantidad % 1:
-                raise Aviso(f"{p.nombre} se vende en unidades enteras")
+                raise Aviso(t("{nombre} se vende en unidades enteras", nombre=p.nombre))
             if precio is not None and precio < 0:
                 raise Aviso("precio negativo")
             x = juntas.setdefault(p.pk, {"p": p, "n": Decimal(0), "total": Decimal(0), "filas": 0})
@@ -69,7 +71,8 @@ def leer(empresa, usuario, bodega, filas, datos, grabar):
 
     saldos = dict(Saldo.objects.filter(bodega=bodega, producto__in=[x["p"] for x in nuevas])
                   .values_list("producto_id").annotate(n=Sum("cantidad")))
-    negativos = [f"{x['p'].nombre}: hay {bonito(saldos.get(x['p'].pk, 0))}, se vendieron {bonito(x['n'])}"
+    negativos = [t("{nombre}: hay {hay}, se vendieron {n}", nombre=x["p"].nombre, n=bonito(x["n"]),
+                   hay=bonito(saldos.get(x["p"].pk, 0)))
                  for x in nuevas if x["n"] > saldos.get(x["p"].pk, 0)]
     # Contado nesse dia ou depois: o que se vendeu antes da contagem já não estava lá.
     contados = Linea.objects.filter(

@@ -7,6 +7,7 @@ from ..nucleo import rut
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, cambiar, mio, otro_igual, turno, ver
 from ..nucleo.http import admin, ruta
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from ..stock.fichas import abiertos
 from . import sesion
@@ -122,7 +123,7 @@ def cambiar_empresa(request, datos):
         raise Aviso("Todavía hay pedidos o compras pendientes. Ciérralos o anúlalos primero.", 409)
     n = Producto.objects.filter(empresa=e, controla_lote=True).count() if c.get("usa_lotes") is False else 0
     if n:
-        raise Aviso(f"Hay {n} productos con vencimiento. Quítaselo a cada uno en su ficha primero.", 409)
+        raise Aviso(t("Hay {n} productos con vencimiento. Quítaselo a cada uno en su ficha primero.", n=n), 409)
     if c.get("dias_aviso", 0) > 365:
         raise Aviso("El aviso puede ser de hasta 365 días.")
     if c.get("minutos_bloqueo", 0) > 1440:

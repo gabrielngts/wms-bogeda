@@ -16,6 +16,7 @@ from django.http import JsonResponse
 from ..models import Usuario
 from . import validar as v
 from .base import Json
+from .idioma import t, usar_el_de
 from .validar import Aviso
 
 PAGINA = 50
@@ -49,9 +50,10 @@ def ruta(**metodos):
             raise TypeError(f"{f.__module__}.{f.__name__} não diz quem pode chamar")
 
     def vista(request, **kw):
+        usar_el_de(request)
         f = metodos.get(request.method)
         if not f:
-            return responder({"error": "Método no permitido."}, 405)
+            return responder({"error": t("Método no permitido.")}, 405)
         try:
             if not f.abierta:
                 comprobar(request, f.sin_bloqueo, f.callado)
@@ -62,7 +64,7 @@ def ruta(**metodos):
             return responder({"error": a.texto, "codigo": a.codigo, **a.datos}, a.estado)
         except IntegrityError:
             # Dois pedidos iguais no mesmo instante: o banco segurou o segundo.
-            return responder({"error": "Alguien guardó lo mismo recién. Recarga y revisa.", "codigo": "choque"}, 409)
+            return responder({"error": t("Alguien guardó lo mismo recién. Recarga y revisa."), "codigo": "choque"}, 409)
         return responder(*r) if isinstance(r, tuple) else responder(r)
 
     vista.metodos = metodos
@@ -118,4 +120,5 @@ def con_mas(filas, total=None):
 
 
 def sin_csrf(request, reason=""):
-    return responder({"error": "La página quedó vieja. Recárgala y prueba de nuevo.", "codigo": "csrf"}, 403)
+    usar_el_de(request)
+    return responder({"error": t("La página quedó vieja. Recárgala y prueba de nuevo."), "codigo": "csrf"}, 403)

@@ -1,5 +1,6 @@
 // Falar com o servidor e saber se há sinal.
 import { estado } from './estado.js';
+import { idioma, t } from './idioma.js';
 
 export class Falla extends Error {
   constructor(texto, estadoHttp, datos = {}) {
@@ -31,7 +32,7 @@ function senal(hay) {
  * Com um FormData em `datos`, manda um arquivo.
  */
 export async function api(metodo, ruta, datos, { callado = false, repetido = false } = {}) {
-  const op = { method: metodo, headers: {} }, archivo = datos instanceof FormData;
+  const op = { method: metodo, headers: { 'X-Idioma': idioma } }, archivo = datos instanceof FormData;
   // Outra aba pode ter entrado com outra pessoa: o servidor confere em nome de quem esta aba fala.
   if (estado.usuario) op.headers['X-Usuario'] = estado.usuario.id;
   if (metodo !== 'GET') {
@@ -50,8 +51,8 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
   } catch {
     senal(false);
     throw new Falla(
-      metodo === 'GET' ? 'Sin conexión con el servidor.'
-        : 'No hubo respuesta. Prueba de nuevo: si ya se guardó, no se repite.', 0);
+      metodo === 'GET' ? t('Sin conexión con el servidor.')
+        : t('No hubo respuesta. Prueba de nuevo: si ya se guardó, no se repite.'), 0);
   } finally {
     clearTimeout(reloj);
   }
@@ -71,7 +72,7 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
     return new Promise(() => {}); // a página já vai embora
   }
   if (r.status === 401) sesion.terminada();
-  throw new Falla(cuerpo.error || 'Algo falló. Prueba de nuevo.', r.status, cuerpo);
+  throw new Falla(cuerpo.error || t('Algo falló. Prueba de nuevo.'), r.status, cuerpo);
 }
 
 export const enBodega = (ruta) =>

@@ -10,6 +10,7 @@ from django.utils import timezone
 from ..models import Documento, Linea, Producto
 from ..nucleo import validar as v
 from ..nucleo.base import bodega_de, mio, turno
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from ..stock.lectura import hora_del_aparato
 from ..stock.libro import CERO, Libro, cerrar_documento, nuevo_documento
@@ -31,8 +32,9 @@ def abrir(usuario, datos):
         bodega = bodega_de(usuario, datos.get("bodega"))
         abierto = D.objects.filter(bodega=bodega, tipo=D.CONTEO, estado=D.PENDIENTE).first()
         if abierto:
-            quien = "Ya estás" if abierto.creado_por_id == usuario.pk else f"{abierto.creado_por.nombre} ya está"
-            raise Aviso(f"{quien} contando {bodega.nombre}.", 409, "conteo_abierto", conteo=abierto.pk)
+            texto = t("Ya estás contando {bodega}.", bodega=bodega.nombre) if abierto.creado_por_id == usuario.pk else t(
+                "{nombre} ya está contando {bodega}.", nombre=abierto.creado_por.nombre, bodega=bodega.nombre)
+            raise Aviso(texto, 409, "conteo_abierto", conteo=abierto.pk)
         return nuevo_documento(
             usuario, D.CONTEO, alcance, uid=uid, nota=valor if alcance != "TODO" else "", estado=D.PENDIENTE,
             bodega=bodega, fecha=hora_del_aparato(datos.get("fecha")))
@@ -76,7 +78,7 @@ def _contar_uno(usuario, doc, lineas, p, cruda, viejas, cambiadas):
     if not p:
         raise Aviso("Ese producto no existe.")
     if not p.activo:
-        raise Aviso(f"{p.nombre} está desactivado.")
+        raise Aviso(t("{nombre} está desactivado.", nombre=p.nombre))
     x = lineas.get(p.pk)
     if cruda.get("quitar") is True:  # leu o produto errado: sai da contagem, não vira zero
         cambiadas.pop(p.pk, None)
@@ -142,11 +144,11 @@ def cerrar(usuario, pk, datos):
             raise Aviso("Todavía no hay nada contado.")
         sin_resolver = [x.producto.nombre for x, _, _, recontar in filas if recontar]
         if sin_resolver:
-            raise Aviso("Falta contar de nuevo: " + ", ".join(sin_resolver[:5]) + ".", 409, "recontar")
+            raise Aviso(t("Falta contar de nuevo: {productos}.", productos=", ".join(sin_resolver[:5])), 409, "recontar")
         _mismo_que_se_vio(datos.get("diferencias"), filas)
         if faltan:
             que = v.opcion(datos.get("no_contados"), ("dejar", "cero"),
-                           f"Hay {len(faltan)} productos sin contar. ¿Los dejas como están o en cero?",
+                           t("Hay {n} productos sin contar. ¿Los dejas como están o en cero?", n=len(faltan)),
                            estado=409, codigo="no_contados")
             if que == "cero":
                 filas += _en_cero(usuario, doc, faltan)

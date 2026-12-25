@@ -3,6 +3,7 @@ import { escoger, pregunta } from '../../base/avisos.js';
 import { estado } from '../../base/estado.js';
 import { cuando, juntar, MOTIVO, num, pesos, tituloDoc, varios } from '../../base/formato.js';
 import { formulario } from '../../base/formularios.js';
+import { t } from '../../base/idioma.js';
 import { esperada, uuid } from '../../base/servidor.js';
 import { ahora, local } from '../../local/almacen.js';
 import { ciclo, mandar, seGuardaAqui } from '../../local/ciclo.js';
@@ -28,7 +29,7 @@ export function registro(m, pantalla) {
     if (!listo(extra.pendiente)) return;
     const vencida = m.entra && !extra.pendiente && m.lineas.find(llegaVencida);
     if (vencida && !extra.vencido) {
-      if (await esVencida('Ya está vencido', vencida, 'registras', 'Registrarlo ahí')) registrar({ ...extra, vencido: true });
+      if (await esVencida(t('Ya está vencido'), vencida, t('Registrarlo ahí'))) registrar({ ...extra, vencido: true });
       return;
     }
     const datos = m.datos(extra);
@@ -49,7 +50,10 @@ export function registro(m, pantalla) {
     else {
       pantalla.vaciar();
       ciclo();
-      pantalla.hecho(`${tituloDoc(d)} ${d.pendiente ? (m.entra ? 'queda por llegar' : 'guardado') : m.traslado ? 'registrado' : 'registrada'}`,
+      const doc = tituloDoc(d);
+      pantalla.hecho(d.pendiente
+        ? (m.entra ? t('{documento} queda por llegar', { documento: doc }) : t('{documento} guardado', { documento: doc }))
+        : m.traslado ? t('{documento} registrado', { documento: doc }) : t('{documento} registrada', { documento: doc }),
         juntar(varios(d.productos, 'producto', 'productos'), d.total && pesos(d.total)), '#/documentos/' + d.id);
     }
   }
@@ -57,7 +61,7 @@ export function registro(m, pantalla) {
   async function dejarPendiente() {
     if (!m.deja || !listo(true)) return;
     const datos = await formulario(m.deja.titulo, [
-      { k: 'entrega', nombre: m.deja.fecha, tipo: 'date', ayuda: 'Si no lo sabes, déjalo vacío.' }, { k: 'nota', nombre: 'Nota', maximo: 300 },
+      { k: 'entrega', nombre: m.deja.fecha, tipo: 'date', ayuda: t('Si no lo sabes, déjalo vacío.') }, { k: 'nota', nombre: t('Nota'), maximo: 300 },
     ], m.b, async (d) => d);
     if (datos) registrar({ pendiente: true, ...datos });
   }
@@ -67,10 +71,12 @@ export function registro(m, pantalla) {
     const { b, entra, traslado, lineas } = m;
     const faltan = entra || datos.pendiente || b.hecho_en || (estado.empresa.vende_sin_stock && !traslado) ? [] : m.faltan();
     if (faltan.length) {
-      const cuales = faltan.slice(0, 4).map(({ x, hay }) => `${x.nombre}: hay ${num(hay)}, sacas ${num(x.cantidad)}`).join('. ');
-      if (!await pregunta('Parece que no alcanza', `Según el stock de ${cuando(local.hora)}: ${cuales}. Si de verdad salió, regístralo y quedará por revisar.`, 'Registrar igual')) return;
+      const cuales = faltan.slice(0, 4).map(({ x, hay }) => t('{nombre}: hay {hay}, sacas {cantidad}', { nombre: x.nombre, hay: num(hay), cantidad: num(x.cantidad) })).join('. ');
+      if (!await pregunta(t('Parece que no alcanza'),
+        t('Según el stock de {hora}: {cuales}. Si de verdad salió, regístralo y quedará por revisar.', { hora: cuando(local.hora), cuales }),
+        t('Registrar igual'))) return;
     }
-    const que = traslado ? `${m.nombreDe(m.origen)} → ${m.nombreDe(m.destino)}` : datos.pendiente ? (entra ? 'por llegar' : 'pedido') : MOTIVO[b.motivo];
+    const que = traslado ? `${m.nombreDe(m.origen)} → ${m.nombreDe(m.destino)}` : datos.pendiente ? (entra ? t('por llegar') : t('pedido')) : MOTIVO[b.motivo];
     try {
       await encolar({ ...datos, fecha: b.hecho_en || ahora() }, b, juntar(que, lineas.length === 1 ? lineas[0].nombre : varios(lineas.length, 'producto', 'productos')));
     } catch (e) {
@@ -78,14 +84,14 @@ export function registro(m, pantalla) {
       return;
     }
     pantalla.vaciar();
-    pantalla.hecho('Guardado en este aparato', 'Sube solo cuando vuelva la señal.', '#/pendientes');
+    pantalla.hecho(t('Guardado en este aparato'), t('Sube solo cuando vuelva la señal.'), '#/pendientes');
   }
   async function fallo(e, extra) {
     if (e.codigo === 'repetida') {
       if (await esOtraFactura(e.message)) registrar({ ...extra, confirmar: true });
     } else if (e.codigo === 'ya_guardado') {
-      const que = await escoger('Ya estaba guardado', `${e.message} Pasó porque se cortó la conexión justo al registrar.`,
-        [['ver', 'Ver lo que se guardó y vaciar esta lista'], ['otra', 'Dejar esta lista como un movimiento aparte']]);
+      const que = await escoger(t('Ya estaba guardado'), t('{texto} Pasó porque se cortó la conexión justo al registrar.', { texto: e.message }),
+        [['ver', t('Ver lo que se guardó y vaciar esta lista')], ['otra', t('Dejar esta lista como un movimiento aparte')]]);
       if (que === 'ver') { pantalla.vaciar(); ir('documentos/' + e.datos.documento); }
       if (que === 'otra') { m.b.uid = uuid(); m.guardar(); }
     } else {

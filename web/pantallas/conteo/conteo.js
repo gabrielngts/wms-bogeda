@@ -4,6 +4,7 @@ import { h } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
 import { num, varios } from '../../base/formato.js';
 import { elegir, formar, opcion } from '../../base/formularios.js';
+import { t } from '../../base/idioma.js';
 import { cabeza } from '../../base/partes.js';
 import { api, enBodega } from '../../base/servidor.js';
 import { categoriasDeAqui, pasillosDeAqui } from '../../local/catalogo.js';
@@ -25,19 +26,19 @@ async function empezar() {
   const [categorias, pasillos] = await Promise.all([lista('categorias', categoriasDeAqui), lista('pasillos', pasillosDeAqui)]);
   let alcance = 'TODO';
   const valores = (nombres, nombre) => elegir(nombres.map((x) => [x, x]), nombres[0], { 'aria-label': nombre, hidden: true });
-  const cual = { CATEGORIA: valores(categorias, 'Categoría'), PASILLO: valores(pasillos, 'Pasillo') };
+  const cual = { CATEGORIA: valores(categorias, t('Categoría')), PASILLO: valores(pasillos, t('Pasillo')) };
   const que = (v, titulo, ayuda) => opcion({
     type: 'radio', name: 'alcance', value: v, checked: v === alcance,
     onchange: () => { alcance = v; for (const [k, s] of Object.entries(cual)) s.hidden = k !== v; },
   }, titulo, ayuda);
-  const btn = h('button.principal.ancho', { type: 'submit' }, 'Empezar a contar');
-  return h('div', null, cabeza('Contar', { bajo: estado.bodega.nombre, dibujo: 'conteo' }),
+  const btn = h('button.principal.ancho', { type: 'submit' }, t('Empezar a contar'));
+  return h('div', null, cabeza(t('Contar'), { bajo: estado.bodega.nombre, dibujo: 'conteo' }),
     formar(btn, () => abrir({ alcance, valor: cual[alcance]?.value || '' }), [
-      h('fieldset', null, h('legend', null, '¿Qué vas a contar?'),
-        que('TODO', 'Toda la bodega', 'Pueden contar varias personas a la vez.'),
-        categorias.length > 0 && [que('CATEGORIA', 'Una categoría', 'Al final avisa lo que faltó contar de ella.'), cual.CATEGORIA],
-        pasillos.length > 0 && [que('PASILLO', 'Un pasillo', 'La primera parte de la ubicación: en A-03 es A.'), cual.PASILLO]),
-      h('p.nota', null, 'Puedes seguir vendiendo mientras cuentas. Funciona sin señal.')], btn, { class: 'papel' }));
+      h('fieldset', null, h('legend', null, t('¿Qué vas a contar?')),
+        que('TODO', t('Toda la bodega'), t('Pueden contar varias personas a la vez.')),
+        categorias.length > 0 && [que('CATEGORIA', t('Una categoría'), t('Al final avisa lo que faltó contar de ella.')), cual.CATEGORIA],
+        pasillos.length > 0 && [que('PASILLO', t('Un pasillo'), t('La primera parte de la ubicación: en A-03 es A.')), cual.PASILLO]),
+      h('p.nota', null, t('Puedes seguir vendiendo mientras cuentas. Funciona sin señal.'))], btn, { class: 'papel' }));
 }
 
 /** Alguém fechou enquanto este aparelho estava sem sinal. O que ficou de fora não some calado. */
@@ -48,9 +49,10 @@ function yaCerrado(c) {
     await olvidar(c);
     await abrir({ alcance: c.alcance, valor: c.valor }, lineas);
   });
-  return h('div', null, cabeza('Este conteo ya se cerró', { volver: '#/', bajo: `Conteo ${num(c.numero)}` }),
-    h('p.cinta.roja', null, `Lo cerraron antes de que ${varios(quedan.length, 'producto que contaste alcanzara', 'productos que contaste alcanzaran')} a subir. No cambiaron el stock.`),
+  return h('div', null, cabeza(t('Este conteo ya se cerró'), { volver: '#/', bajo: t('Conteo {n}', { n: num(c.numero) }) }),
+    h('p.cinta.roja', null, t('Lo cerraron antes de que {cuantos} a subir. No cambiaron el stock.',
+      { cuantos: varios(quedan.length, 'producto que contaste alcanzara', 'productos que contaste alcanzaran') })),
     h('div.lista', null, quedan.map((l) => h('div.fila', null, h('span.crece', null, l.nombre), h('span.cifra', null, num(l.cantidad))))),
-    h('div.botones', null, h('button', { onclick: async () => { await olvidar(c); repintar(); } }, 'Descartarlos'),
-      h('button.principal', { onclick: usarlos }, 'Usarlos en un conteo nuevo')));
+    h('div.botones', null, h('button', { onclick: async () => { await olvidar(c); repintar(); } }, t('Descartarlos')),
+      h('button.principal', { onclick: usarlos }, t('Usarlos en un conteo nuevo'))));
 }

@@ -1,6 +1,7 @@
 // Produtos e saldos deste aparelho, já com o que está na fila por subir.
 import { estado, todasLasBodegas } from '../base/estado.js';
 import { claveEn, llano, redondo } from '../base/formato.js';
+import { t } from '../base/idioma.js';
 import { Falla } from '../base/servidor.js';
 import { hoy, local } from './almacen.js';
 
@@ -120,7 +121,7 @@ export function buscarAqui(q, filtro = '', pagina = 0, porPagina = 50) {
 }
 export function fichaDeAqui(id) {
   const p = local.productos.get(Number(id));
-  if (!p) throw new Falla('Ese producto no está en este aparato.', 404);
+  if (!p) throw new Falla(t('Ese producto no está en este aparato.'), 404);
   return {
     ...p, codigos: p.codigos.map(([codigo, factor]) => ({ codigo, factor })),
     proveedor: local.contactos.find((x) => x.id === p.proveedor) || null, margen: null, dias: null, valor: 0,

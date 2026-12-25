@@ -3,6 +3,7 @@ import { h, icono } from '../base/elementos.js';
 import { estado, mueve } from '../base/estado.js';
 import { juntar, llano, num, ROL, varios } from '../base/formato.js';
 import { elegir } from '../base/formularios.js';
+import { t } from '../base/idioma.js';
 import { red, sesion } from '../base/servidor.js';
 import { buscador } from '../lector/buscador.js';
 import { escanear, hayCamara } from '../lector/camara.js';
@@ -24,7 +25,7 @@ export function pintarChip() {
   const n = porSubir(), malos = rechazados().length;
   chip.hidden = !red.sinSenal && !n;
   chip.classList.toggle('roja', malos > 0);
-  chip.textContent = malos ? varios(malos, 'problema', 'problemas') : juntar(red.sinSenal && 'sin señal', n > 0 && `${num(n)} por subir`);
+  chip.textContent = malos ? varios(malos, 'problema', 'problemas') : juntar(red.sinSenal && t('sin señal'), n > 0 && t('{n} por subir', { n: num(n) }));
 }
 local.alCambiar = () => {
   pintarChip();
@@ -55,7 +56,7 @@ export function enBodegaDe(id) {
 
 /** O buscador que abre a ficha do que se achou. `telas`: também acha as telas do menu. */
 export const buscadorDeFichas = (telas = false) => buscador({
-  alElegir: (p) => ir('productos/' + p.id), crear: irACrear, texto: telas ? 'Busca un producto, un código o una pantalla' : undefined,
+  alElegir: (p) => ir('productos/' + p.id), crear: irACrear, texto: telas ? t('Busca un producto, un código o una pantalla') : undefined,
   otros: telas ? (q) => grupos().flatMap((g) => g.enlaces).filter(([,, nombre]) => llano(nombre).split(' ').some((x) => x.startsWith(llano(q))))
     .map(([ruta, dibujo, nombre]) => ({ dibujo, nombre, abrir: () => ir(ruta) })) : undefined,
 });
@@ -87,11 +88,11 @@ function perfil() {
     h('p', null, h('b', null, usuario.nombre), h('span.suave', null, usuario.email), h('span.suave', null, ROL[usuario.rol])),
     ajustesDelAparato(),
     h('div.enlaces', null,
-      h('a', { href: '#/mas?abrir=pin' }, icono('bien'), usuario.tiene_pin ? 'Cambiar PIN' : 'Crear PIN'),
-      h('a', { href: '#/mas?abrir=clave' }, icono('ojo'), 'Cambiar clave'),
-      h('button', { onclick: copiarDatos }, icono('copiar'), 'Copiar datos para el soporte'),
-      h('button', { onclick: (ev) => sesion.salir(ev.currentTarget) }, icono('irse'), 'Salir')));
-  return [h('button.perfil', { popoverTargetElement: caja, title: 'Tu cuenta' }, icono('persona'), h('span', null, usuario.nombre.split(' ')[0])), caja];
+      h('a', { href: '#/mas?abrir=pin' }, icono('bien'), usuario.tiene_pin ? t('Cambiar PIN') : t('Crear PIN')),
+      h('a', { href: '#/mas?abrir=clave' }, icono('ojo'), t('Cambiar clave')),
+      h('button', { onclick: copiarDatos }, icono('copiar'), t('Copiar datos para el soporte')),
+      h('button', { onclick: (ev) => sesion.salir(ev.currentTarget) }, icono('irse'), t('Salir'))));
+  return [h('button.perfil', { popoverTargetElement: caja, title: t('Tu cuenta') }, icono('persona'), h('span', null, usuario.nombre.split(' ')[0])), caja];
 }
 
 export function moldura() {
@@ -101,7 +102,7 @@ export function moldura() {
   const recoger = () => app.classList.toggle('corto', (localStorage.getItem('menu') || (innerWidth < 1080 ? 'corto' : 'largo')) === 'corto');
   app.replaceChildren(
     h('header.techo', null,
-      h('button.quieto.recoger', { 'aria-label': 'Recoger el menú', title: 'Recoger el menú', onclick: () => {
+      h('button.quieto.recoger', { 'aria-label': t('Recoger el menú'), title: t('Recoger el menú'), onclick: () => {
         localStorage.setItem('menu', app.classList.contains('corto') ? 'largo' : 'corto');
         recoger();
       } }, icono('menu')),
@@ -110,18 +111,18 @@ export function moldura() {
       h('div.lados', null, chip,
         h('div.lugar', null, estado.bodegas.length > 1
           ? elegir(estado.bodegas.map((b) => [b.id, b.nombre]), estado.bodega.id, {
-            'aria-label': 'Bodega', onchange: (ev) => { usarBodega(ev.target.value); repintar(); },
+            'aria-label': t('Bodega'), onchange: (ev) => { usarBodega(ev.target.value); repintar(); },
           })
           : h('span', null, estado.bodega.nombre)),
         perfil())),
-    h('nav', { 'aria-label': 'Principal' },
+    h('nav', { 'aria-label': t('Principal') },
       h('div.menu', null, grupos().map(grupo)),
       h('div.barra-baja', null,
-        enlace(['', 'inicio', 'Inicio']),
-        enlace(['productos', 'productos', 'Productos']),
-        hayCamara() && h('button.escanear', { 'aria-label': 'Escanear', onclick: () => escanear({ alLeer: (codigo) => { busca.leer(codigo); } }) }, icono('codigo')),
-        mueve() && enlace(['documentos', 'documentos', 'Documentos']),
-        enlace(['mas', 'mas', 'Más']))),
+        enlace(['', 'inicio', t('Inicio')]),
+        enlace(['productos', 'productos', t('Productos')]),
+        hayCamara() && h('button.escanear', { 'aria-label': t('Escanear'), onclick: () => escanear({ alLeer: (codigo) => { busca.leer(codigo); } }) }, icono('codigo')),
+        mueve() && enlace(['documentos', 'documentos', t('Documentos')]),
+        enlace(['mas', 'mas', t('Más')]))),
     main, pie());
   recoger();
   pintarEn(main);

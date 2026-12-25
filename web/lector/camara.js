@@ -1,6 +1,7 @@
 // Leitor de código com a câmera. Usa o leitor do próprio aparelho quando existe (Android);
 // no iPhone usa o zxing, que vem em lib/ e só é baixado por quem precisa.
 import { h, icono } from '../base/elementos.js';
+import { t } from '../base/idioma.js';
 
 export const hayCamara = () => Boolean(navigator.mediaDevices?.getUserMedia) && matchMedia('(pointer: coarse)').matches;
 
@@ -51,9 +52,9 @@ export function sonar(bien) {
 }
 
 const ERRORES = {
-  NotAllowedError: 'La cámara está bloqueada para esta página. Permítela en los ajustes del navegador.',
-  NotFoundError: 'Este aparato no tiene cámara.',
-  NotReadableError: 'Otra aplicación está usando la cámara. Ciérrala y prueba de nuevo.',
+  NotAllowedError: t('La cámara está bloqueada para esta página. Permítela en los ajustes del navegador.'),
+  NotFoundError: t('Este aparato no tiene cámara.'),
+  NotReadableError: t('Otra aplicación está usando la cámara. Ciérrala y prueba de nuevo.'),
 };
 
 /**
@@ -63,19 +64,20 @@ const ERRORES = {
 export function escanear({ alLeer, seguido = false }) {
   const video = h('video', { muted: true, playsInline: true, autoplay: true });
   video.setAttribute('playsinline', '');
-  const dice = h('p.dice', { role: 'status' }, 'Abriendo la cámara…');
-  const luz = h('button', { hidden: true, 'aria-pressed': 'false' }, 'Linterna');
-  const codigo = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 60, placeholder: 'Escribir el código a mano', 'aria-label': 'Escribir el código a mano' });
+  const dice = h('p.dice', { role: 'status' }, t('Abriendo la cámara…'));
+  const luz = h('button', { hidden: true, 'aria-pressed': 'false' }, t('Linterna'));
+  const codigo = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 60,
+    placeholder: t('Escribir el código a mano'), 'aria-label': t('Escribir el código a mano') });
   let pista = null, abierta = true, ocupada = false, ultimo = '', visto = 0, previo = '';
   try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; }
 
-  const d = h('dialog.camara', { 'aria-label': 'Escanear', onclose: cerrar },
+  const d = h('dialog.camara', { 'aria-label': t('Escanear'), onclose: cerrar },
     h('header', null,
-      h('button.quieto', { 'aria-label': 'Cerrar', onclick: () => d.close() }, icono('cerrar')), luz,
-      seguido && h('button.principal', { onclick: () => d.close() }, 'Listo')),
+      h('button.quieto', { 'aria-label': t('Cerrar'), onclick: () => d.close() }, icono('cerrar')), luz,
+      seguido && h('button.principal', { onclick: () => d.close() }, t('Listo'))),
     h('div.visor', null, video, h('i')), dice,
     h('form', { onsubmit: (ev) => { ev.preventDefault(); const c = codigo.value.trim(); codigo.value = ''; if (c) leido(c); } },
-      codigo, h('button', { type: 'submit' }, 'Leer')));
+      codigo, h('button', { type: 'submit' }, t('Leer'))));
   function cerrar() {
     abierta = false;
     pista?.stop();
@@ -92,7 +94,7 @@ export function escanear({ alLeer, seguido = false }) {
       if (!seguido) { sonar(true); d.close(); await alLeer(c); return; }
       const texto = await alLeer(c);
       sonar(Boolean(texto));
-      dice.textContent = texto || `${c} no se agregó.`;
+      dice.textContent = texto || t('{codigo} no se agregó.', { codigo: c });
       dice.classList.toggle('verde', Boolean(texto));
     } finally {
       ocupada = false;
@@ -130,7 +132,7 @@ export function escanear({ alLeer, seguido = false }) {
       if (!abierta) { pista.stop(); return; }
       video.srcObject = flujo;
       await video.play().catch(() => {});
-      dice.textContent = 'Apunta al código';
+      dice.textContent = t('Apunta al código');
       if (pista.getCapabilities?.().torch) {
         luz.hidden = false;
         luz.onclick = async () => {
@@ -142,7 +144,7 @@ export function escanear({ alLeer, seguido = false }) {
       mirar(leer);
     } catch (e) {
       if (!abierta) return;
-      dice.textContent = ERRORES[e.name] || 'No se pudo abrir la cámara. Escribe el código a mano.';
+      dice.textContent = ERRORES[e.name] || t('No se pudo abrir la cámara. Escribe el código a mano.');
       dice.classList.add('rojo');
     }
   })();

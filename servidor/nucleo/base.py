@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from ..models import Bodega, Empresa, Producto, Registro
 from . import validar as v
+from .idioma import t
 from .validar import Aviso
 
 
@@ -55,7 +56,7 @@ def mio(usuario, objetos, pk, que):
     """Busca só dentro da empresa de quem pede. De outra empresa, não existe."""
     obj = objetos.filter(empresa_id=usuario.empresa_id, pk=pk).first()
     if not obj:
-        raise Aviso(f"{que} no existe.", 404)
+        raise Aviso(t("{que} no existe.", que=t(que)), 404)
     return obj
 
 

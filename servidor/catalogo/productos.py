@@ -7,6 +7,7 @@ from django.db.models.functions import Lower
 from ..models import Bodega, Codigo, Contacto, Documento, Linea, Producto, ProductoBodega, Saldo
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, bodega_actual, cambiar, mio, otro_igual, sin_costo, tocar, turno
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from ..stock import consultas, motor
 
@@ -87,12 +88,13 @@ def _leer(usuario, datos, p=None):
     c = v.campos(
         datos, nombre=(v.texto, "el nombre", 160, True), categoria=(v.texto, "la categoría", 60),
         unidad=(v.opcion, Producto.UNIDADES, "Elige cómo se mide el producto."),
-        controla_lote=(v.si_no, "vencimiento"))
+        controla_lote=(v.si_no, "el vencimiento"))
     if "nombre" in c and (not p or c["nombre"].lower() != p.nombre.lower()):
         # Dois iguais na lista ninguém distingue. E tentar de novo após um corte não cria outro.
         otro = otro_igual(usuario, Producto.objects, p, nombre__iexact=c["nombre"])
         if otro:
-            raise Aviso(f"Ya tienes {otro.nombre}{'' if otro.activo else ', desactivado'} (SKU {otro.sku}).",
+            texto = "Ya tienes {nombre} (SKU {sku})." if otro.activo else "Ya tienes {nombre}, desactivado (SKU {sku})."
+            raise Aviso(t(texto, nombre=otro.nombre, sku=otro.sku),
                         409, "repetido", producto=otro.pk)
     if "precio" in datos:
         c["precio"] = v.pesos(datos["precio"] or 0, "el precio")
@@ -105,10 +107,10 @@ def _leer(usuario, datos, p=None):
         c["sku"] = v.texto(datos["sku"], "el SKU", 40, obligatorio=True)
         otro = otro_igual(usuario, Producto.objects, p, sku__iexact=c["sku"])
         if otro:
-            raise Aviso(f"Ese SKU ya es de {otro.nombre}.", 409)
+            raise Aviso(t("Ese SKU ya es de {nombre}.", nombre=otro.nombre), 409)
         ajeno = _codigo_ajeno(usuario, p, [c["sku"]])
         if ajeno:
-            raise Aviso(f"Ese SKU es un código de barra de {ajeno.producto.nombre}.", 409)
+            raise Aviso(t("Ese SKU es un código de barra de {nombre}.", nombre=ajeno.producto.nombre), 409)
     if "controla_lote" in c and c["controla_lote"] != bool(p and p.controla_lote):
         if c["controla_lote"] and not usuario.empresa.usa_lotes:
             raise Aviso("Activa los lotes en Empresa y opciones.")
@@ -132,7 +134,7 @@ def _guardar_codigos(usuario, p, crudos):
             continue
         factor = v.positivo(x.get("factor", 1), "la caja")
         if set(v.mismo_codigo(codigo)) & set(nuevos):
-            raise Aviso(f"El código {codigo} está dos veces.")
+            raise Aviso(t("El código {codigo} está dos veces.", codigo=codigo))
         nuevos[codigo] = factor
     actuales = {c.codigo: c.factor for c in p.codigos.all()}
     if actuales == nuevos:
@@ -140,10 +142,10 @@ def _guardar_codigos(usuario, p, crudos):
     otro = Producto.objects.filter(empresa_id=p.empresa_id).exclude(pk=p.pk).annotate(llano=Lower("sku")).filter(
         llano__in=[c.lower() for c in nuevos]).first()
     if otro:
-        raise Aviso(f"El código {otro.sku} es el SKU de {otro.nombre}.", 409)
+        raise Aviso(t("El código {sku} es el SKU de {nombre}.", sku=otro.sku, nombre=otro.nombre), 409)
     ajeno = _codigo_ajeno(usuario, p, nuevos)
     if ajeno:
-        raise Aviso(f"El código {ajeno.codigo} ya es de {ajeno.producto.nombre}.", 409, "codigo_ajeno",
+        raise Aviso(t("El código {codigo} ya es de {nombre}.", codigo=ajeno.codigo, nombre=ajeno.producto.nombre), 409, "codigo_ajeno",
                     producto=ajeno.producto_id)
     p.codigos.all().delete()
     Codigo.objects.bulk_create(

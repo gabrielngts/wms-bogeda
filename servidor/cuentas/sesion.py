@@ -20,6 +20,7 @@ from ..models import Bodega, Empresa, Intento, Registro, Usuario
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, ver
 from ..nucleo.http import comprobar, ruta, solo, todos
+from ..nucleo.idioma import IDIOMAS, t
 from ..nucleo.validar import Aviso
 from ..nucleo.version import instalacion, programa
 
@@ -32,7 +33,7 @@ def quien(u):
     for b in Bodega.objects.filter(empresa=e, activa=True):
         bodegas[b.tipo].append({"id": b.pk, "nombre": b.nombre})
     return {
-        "usuario": {**ver(u, ("id", "nombre", "email", "rol")), "tiene_pin": bool(u.pin)},
+        "usuario": {**ver(u, ("id", "nombre", "email", "rol", "idioma")), "tiene_pin": bool(u.pin)},
         "empresa": {**ver(e, ("nombre", "iva", "minutos_bloqueo", "vende_sin_stock", "usa_pedidos", "usa_lotes",
                               "dias_aviso")), "puede_ajustar": u.puede_ajustar},
         "bodegas": bodegas[Bodega.NORMAL], "danados": next(iter(bodegas[Bodega.DANADOS]), None),
@@ -85,7 +86,7 @@ def _topes(request, email):
     """Erros que se aceitam em 15 minutos. O primeiro limite é por correio e lugar: quem erra
     de propósito se tranca sozinho, não tranca o dono da conta. Conta e correio que não existe dão igual."""
     ip = _origen(request)
-    resumen = lambda t: hashlib.sha256(t.encode()).hexdigest()  # noqa: E731
+    resumen = lambda x: hashlib.sha256(x.encode()).hexdigest()  # noqa: E731
     return {resumen(f"{email} {ip}"): FALLOS, resumen(ip): 50, resumen(email): 100}
 
 
@@ -153,7 +154,7 @@ def crear_cuenta(request, datos):
         usuario.empresa = empresa
         usuario.save()
         Bodega.objects.create(empresa=empresa, nombre="Central")
-        Bodega.objects.create(empresa=empresa, nombre="Dañados", tipo=Bodega.DANADOS)
+        Bodega.objects.create(empresa=empresa, nombre=t("Dañados"), tipo=Bodega.DANADOS)
         _abrir(request, usuario)
     return _yo(request), 201
 
@@ -195,6 +196,9 @@ def _es_la_persona(request, bien, texto):
 @todos
 def cambiar_yo(request, datos):
     u, pin, clave = request.user, datos.get("pin"), datos.get("clave")
+    if "idioma" in datos:
+        u.idioma = v.opcion(datos["idioma"], IDIOMAS, "Elige un idioma de la lista.")
+        u.save(update_fields=["idioma"])
     if not {"pin", "clave_nueva"} & set(datos):
         return _yo(request)
     if "pin" in datos and not (isinstance(pin, str) and pin.isascii() and pin.isdigit() and len(pin) == 4):

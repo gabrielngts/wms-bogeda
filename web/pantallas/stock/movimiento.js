@@ -1,6 +1,7 @@
 // As regras da entrada, saída ou traslado que se está escrevendo. Aqui não há tela: só o rascunho e o que ele permite.
 import { esAdmin, estado, todasLasBodegas } from '../../base/estado.js';
 import { redondo } from '../../base/formato.js';
+import { t } from '../../base/idioma.js';
 import { hoy } from '../../local/almacen.js';
 import { borrarBorrador, guardarBorrador, leerBorrador, nuevo } from '../../local/borrador.js';
 import { deAqui } from '../../local/catalogo.js';
@@ -11,13 +12,14 @@ import { sinDecirLote } from './comun.js';
  * `mala`: pode levar o vencido, e sai também de Dañados. `deja`: o que fica pendente, se a empresa usa pedidos.
  */
 const MOTIVOS = {
-  COMPRA: { tipo: 'entrada', rol: 'proveedor', externo: 'Factura N°', deja: { boton: 'Dejar por llegar', titulo: 'Compra por llegar', fecha: '¿Cuándo llega?' } },
+  COMPRA: { tipo: 'entrada', rol: 'proveedor', externo: t('Factura N°'), deja: { boton: t('Dejar por llegar'), titulo: t('Compra por llegar'), fecha: t('¿Cuándo llega?') } },
   SALDO_INICIAL: { tipo: 'entrada' },
-  VENTA: { tipo: 'salida', rol: 'cliente', externo: 'Boleta o factura N°', deja: { boton: 'Guardar como pedido', titulo: 'Guardar pedido', fecha: '¿Para cuándo es?' } },
-  CONSUMO: { tipo: 'salida', nota: '¿Para quién o qué?' },
-  MERMA: { tipo: 'salida', nota: '¿Qué pasó?', mala: true },
-  DEV_PROVEEDOR: { tipo: 'salida', rol: 'proveedor', externo: 'Guía o nota N°', mala: true },
-  TRASLADO: { tipo: 'traslado', nota: 'Nota o guía N°' },
+  VENTA: { tipo: 'salida', rol: 'cliente', externo: t('Boleta o factura N°'),
+    deja: { boton: t('Guardar como pedido'), titulo: t('Guardar pedido'), fecha: t('¿Para cuándo es?') } },
+  CONSUMO: { tipo: 'salida', nota: t('¿Para quién o qué?') },
+  MERMA: { tipo: 'salida', nota: t('¿Qué pasó?'), mala: true },
+  DEV_PROVEEDOR: { tipo: 'salida', rol: 'proveedor', externo: t('Guía o nota N°'), mala: true },
+  TRASLADO: { tipo: 'traslado', nota: t('Nota o guía N°') },
 };
 export const motivosDe = (tipo) => Object.keys(MOTIVOS).filter((m) => MOTIVOS[m].tipo === tipo);
 
@@ -107,12 +109,12 @@ export class Movimiento {
   /** O que se pode ver errado antes de mandar: { texto, x: a linha, en: o campo }. Nada se está tudo bem. */
   problema(pendiente) {
     const { b, entra } = this;
-    if (this.traslado && !(this.destino && this.origen !== this.destino)) return { texto: 'Elige dos bodegas distintas.', en: 'ruta' };
+    if (this.traslado && !(this.destino && this.origen !== this.destino)) return { texto: t('Elige dos bodegas distintas.'), en: 'ruta' };
     const buscar = (malo, texto, en) => { const x = this.lineas.find(malo); return x && { texto: texto(x.nombre), x, en }; };
-    return buscar((x) => !(x.cantidad > 0) || Number.isNaN(entra ? x.costo : x.precio), (n) => `Revisa los números de ${n}.`, 'cantidad')
-      || (this.esVenta && buscar((x) => x.precio === null, (n) => `Falta el precio de ${n}. Si es un regalo, escribe 0.`, 'dinero'))
-      || (entra && !pendiente && buscar(sinDecirLote, (n) => `Falta el lote o el vencimiento de ${n}.`, 'lote'))
-      || (pendiente && this.esVenta && !Number(b.contacto) && { texto: 'Elige el cliente del pedido.', en: 'contacto' }) || null;
+    return buscar((x) => !(x.cantidad > 0) || Number.isNaN(entra ? x.costo : x.precio), (n) => t('Revisa los números de {nombre}.', { nombre: n }), 'cantidad')
+      || (this.esVenta && buscar((x) => x.precio === null, (n) => t('Falta el precio de {nombre}. Si es un regalo, escribe 0.', { nombre: n }), 'dinero'))
+      || (entra && !pendiente && buscar(sinDecirLote, (n) => t('Falta el lote o el vencimiento de {nombre}.', { nombre: n }), 'lote'))
+      || (pendiente && this.esVenta && !Number(b.contacto) && { texto: t('Elige el cliente del pedido.'), en: 'contacto' }) || null;
   }
   /** O que o servidor recebe. `extra.pendiente`: fica por entregar ou por chegar, e os lotes se dizem depois. */
   datos(extra) {

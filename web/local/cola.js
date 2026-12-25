@@ -1,6 +1,7 @@
 // A fila de documentos registrados sem sinal, e os pendentes que este aparelho conhece.
 import { avisar } from '../base/avisos.js';
 import { varios } from '../base/formato.js';
+import { t } from '../base/idioma.js';
 import { api, Falla } from '../base/servidor.js';
 import { ahora, escribir, hayBase, leerTodo, local } from './almacen.js';
 import { contarCola } from './catalogo.js';
@@ -10,7 +11,7 @@ export const abiertosDeAqui = () => local.abiertos.filter((d) => !enColaDe(d.id)
 export const enColaDe = (documento) => local.cola.find((x) => x.abierto?.id === documento);
 export function abiertoDeAqui(id) {
   const d = local.abiertos.find((x) => x.id === Number(id));
-  if (!d) throw new Falla('Sin señal solo se abren los pedidos y las compras pendientes.', 0);
+  if (!d) throw new Falla(t('Sin señal solo se abren los pedidos y las compras pendientes.'), 0);
   return d;
 }
 export const enEspera = () => local.cola.some((x) => x.estado === 'espera');
@@ -27,12 +28,12 @@ const guardarItem = (x) => escribir(['cola'], (s) => s.put(x));
  * `abierto` é o pedido ou a compra que se está fechando. Sem ele, é um documento novo.
  */
 export async function encolar(datos, borrador, texto, abierto = null) {
-  if (!local.guarda) throw new Falla('No hay señal y este navegador no puede guardar datos. No cierres la página y prueba de nuevo.', 0);
+  if (!local.guarda) throw new Falla(t('No hay señal y este navegador no puede guardar datos. No cierres la página y prueba de nuevo.'), 0);
   const x = { datos: { ...datos, sin_senal: true, fecha: datos.fecha || ahora() }, borrador, texto, abierto, estado: 'espera' };
   try {
     x.n = await escribir(['cola'], (s) => s.add(x));
   } catch {
-    throw new Falla('No se pudo guardar en este aparato. Revisa si le queda espacio.', 0);
+    throw new Falla(t('No se pudo guardar en este aparato. Revisa si le queda espacio.'), 0);
   }
   navigator.storage?.persist?.();
   local.cola.push(x);
@@ -74,7 +75,7 @@ export async function subirCola() {
       }
     }
   } finally {
-    if (mal) avisar(`${varios(mal, 'movimiento no se pudo subir', 'movimientos no se pudieron subir')}. Revisa lo pendiente.`, true);
+    if (mal) avisar(t('{cuantos}. Revisa lo pendiente.', { cuantos: varios(mal, 'movimiento no se pudo subir', 'movimientos no se pudieron subir') }), true);
     else if (bien) avisar(`${varios(bien, 'movimiento subido', 'movimientos subidos')}.`);
   }
 }

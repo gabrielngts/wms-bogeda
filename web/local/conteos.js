@@ -1,6 +1,7 @@
 // Contagens deste aparelho: cada número fica aqui até o servidor confirmar.
 import { avisar } from '../base/avisos.js';
 import { estado } from '../base/estado.js';
+import { t } from '../base/idioma.js';
 import { api, Falla } from '../base/servidor.js';
 import { escribir, local } from './almacen.js';
 import { seReintenta } from './cola.js';
@@ -72,7 +73,7 @@ async function abrirAlla(c) {
     if (e.codigo !== 'conteo_abierto') throw e;
     // Outra pessoa abriu antes: as duas contagens viram uma.
     await adoptar(c, await api('GET', 'conteos/' + e.datos.conteo, null, { callado: true }));
-    avisar(`Ya había un conteo abierto. Lo tuyo se sumó al Conteo ${c.numero}.`);
+    avisar(t('Ya había un conteo abierto. Lo tuyo se sumó al Conteo {n}.', { n: c.numero }));
   }
 }
 function respuesta(c, mandado, x) {
@@ -91,7 +92,7 @@ function respuesta(c, mandado, x) {
 async function terminado(c) {
   c.cerrado = true;
   if (sinSubir(c).length) { await guardarConteo(c); return; }
-  avisar(`El Conteo ${c.numero} ya se cerró.`);
+  avisar(t('El Conteo {n} ya se cerró.', { n: c.numero }));
   await borrarConteo(c);
 }
 /** O que os outros contaram. Só pede se a quantidade mudou, ou se a contagem já não está aberta. */

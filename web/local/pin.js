@@ -1,4 +1,5 @@
 // Conferir o PIN sem sinal: o aparelho guarda só o resumo dele.
+import { t } from '../base/idioma.js';
 import { Falla } from '../base/servidor.js';
 import { escribir, guardarDatos, hayBase, local } from './almacen.js';
 
@@ -24,11 +25,11 @@ export async function guardarPin(pin) {
 }
 export async function pinSinSenal(pin) {
   const p = local.pin;
-  if (!p) throw new Falla('Sin señal no se puede comprobar. Prueba cuando vuelva.', 0);
-  if (p.malos >= 5) throw new Falla('Demasiados intentos. Espera a tener señal.', 0);
+  if (!p) throw new Falla(t('Sin señal no se puede comprobar. Prueba cuando vuelva.'), 0);
+  if (p.malos >= 5) throw new Falla(t('Demasiados intentos. Espera a tener señal.'), 0);
   const bien = await resumen(pin, p.sal) === p.resumen;
   p.malos = bien ? 0 : p.malos + 1;
   await escribir(['datos'], guardarDatos);
-  if (!bien) throw new Falla('No coincide. Prueba de nuevo.', 400);
+  if (!bien) throw new Falla(t('No coincide. Prueba de nuevo.'), 400);
   deAhora = pin;
 }

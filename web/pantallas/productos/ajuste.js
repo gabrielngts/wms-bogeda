@@ -2,8 +2,9 @@
 import { avisar } from '../../base/avisos.js';
 import { h } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
-import { conSigno, corta, medida, MOTIVO, num, redondo } from '../../base/formato.js';
+import { conSigno, corta, juntar, medida, MOTIVO, num, redondo } from '../../base/formato.js';
 import { campo, elegir, formar, numero, opcion } from '../../base/formularios.js';
+import { t } from '../../base/idioma.js';
 import { cabeza, par } from '../../base/partes.js';
 import { api, uuid } from '../../base/servidor.js';
 import { ciclo } from '../../local/ciclo.js';
@@ -13,8 +14,8 @@ export async function ajuste({ arg }) {
   let donde = estado.bodega.id, sistema = 0, uid = uuid(), motivo = '', lote = '';
   const hay = h('span.cifra'), dif = h('span');
   const real = numero(null, { decimales: p.unidad !== 'UN', alCambiar: pintar, data: { foco: '' } });
-  const otro = h('input', { maxLength: 300, autocomplete: 'off', 'aria-label': 'Escribe el motivo', placeholder: 'Escribe el motivo', hidden: true });
-  const btn = h('button.principal.ancho', { type: 'submit' }, 'Ajustar');
+  const otro = h('input', { maxLength: 300, autocomplete: 'off', 'aria-label': t('Escribe el motivo'), placeholder: t('Escribe el motivo'), hidden: true });
+  const btn = h('button.principal.ancho', { type: 'submit' }, t('Ajustar'));
   const bodega = elegir(p.stock.map((s) => [s.bodega, s.nombre]), donde, { onchange: () => { donde = Number(bodega.value); verLotes(); } });
 
   // Com lotes, ajusta-se um de cada vez: o sistema precisa saber qual sobrou ou faltou.
@@ -22,18 +23,18 @@ export async function ajuste({ arg }) {
   function verLotes() {
     const lotes = p.lotes.filter((l) => l.bodega === donde);
     const tomar = (l) => { lote = l?.lote || ''; sistema = l ? l.cantidad : p.stock.find((s) => s.bodega === donde).fisico; pintar(); };
-    const nombre = (l) => `${l.lote || 'Sin lote'}${l.vencimiento ? ` · vence ${corta(l.vencimiento)}` : ''}`;
+    const nombre = (l) => juntar(l.lote || t('Sin lote'), l.vencimiento && t('vence {fecha}', { fecha: corta(l.vencimiento) }));
     cajaLote.hidden = !lotes.length;
-    cajaLote.replaceChildren(campo('Lote', elegir(lotes.map((l, i) => [i, nombre(l)]), 0, { onchange: (ev) => tomar(lotes[ev.target.value]) })));
+    cajaLote.replaceChildren(campo(t('Lote'), elegir(lotes.map((l, i) => [i, nombre(l)]), 0, { onchange: (ev) => tomar(lotes[ev.target.value]) })));
     tomar(lotes[0]);
   }
   function pintar() {
     const n = real.leer(), d = n === null || Number.isNaN(n) ? null : redondo(n - sistema);
     hay.textContent = num(sistema);
-    dif.textContent = d === null ? '' : d === 0 ? 'calza' : conSigno(d);
+    dif.textContent = d === null ? '' : d === 0 ? t('calza') : conSigno(d);
     dif.className = d > 0 ? 'cifra verde' : 'cifra';
     btn.disabled = !d || !motivo;
-    btn.textContent = d ? `Dejar en ${medida(n, p.unidad)}` : 'Ajustar';
+    btn.textContent = d ? t('Dejar en {n}', { n: medida(n, p.unidad) }) : t('Ajustar');
   }
   async function guardar() {
     try {
@@ -48,7 +49,8 @@ export async function ajuste({ arg }) {
       throw e;
     }
     ciclo();
-    avisar(`${p.nombre}${lote ? `, lote ${lote},` : ''} quedó en ${medida(real.leer(), p.unidad)}.`);
+    const queda = medida(real.leer(), p.unidad);
+    avisar(lote ? t('{nombre}, lote {lote}, quedó en {queda}.', { nombre: p.nombre, lote, queda }) : t('{nombre} quedó en {queda}.', { nombre: p.nombre, queda }));
     location.replace('#/productos/' + p.id);
   }
   verLotes();
@@ -60,11 +62,11 @@ export async function ajuste({ arg }) {
     pintar();
   } }, MOTIVO[m]);
   return h('div', null,
-    cabeza('Ajustar', { volver: '#/productos/' + arg, bajo: p.nombre }),
+    cabeza(t('Ajustar'), { volver: '#/productos/' + arg, bajo: p.nombre }),
     formar(btn, guardar, [
-      p.stock.length > 1 && campo('Bodega', bodega), cajaLote,
-      par('Hay en el sistema', hay),
-      campo('Hay de verdad', real),
-      par('Diferencia', dif),
-      h('fieldset', null, h('legend', null, '¿Por qué?'), ['ROTO', 'PERDIDA', 'ERROR', 'OTRO'].map(porQue), otro)], btn, { class: 'papel' }));
+      p.stock.length > 1 && campo(t('Bodega'), bodega), cajaLote,
+      par(t('Hay en el sistema'), hay),
+      campo(t('Hay de verdad'), real),
+      par(t('Diferencia'), dif),
+      h('fieldset', null, h('legend', null, t('¿Por qué?')), ['ROTO', 'PERDIDA', 'ERROR', 'OTRO'].map(porQue), otro)], btn, { class: 'papel' }));
 }

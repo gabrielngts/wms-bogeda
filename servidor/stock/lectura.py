@@ -6,6 +6,7 @@ from django.utils import timezone
 from ..models import Bodega, Contacto, Documento, Linea, Producto, Saldo
 from ..nucleo import validar as v
 from ..nucleo.base import bodega_de
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 from .libro import CERO, nuevo_documento
 
@@ -27,7 +28,7 @@ def leer_documento(empresa, usuario, uid, datos):
 
     bodega = bodega_de(usuario, datos.get("bodega"), normal=False)
     if bodega.tipo == Bodega.DANADOS and motivo in ("VENTA", "CONSUMO", "COMPRA", "SALDO_INICIAL"):
-        raise Aviso(f"La bodega {bodega.nombre} no se usa para esto.")
+        raise Aviso(t("La bodega {nombre} no se usa para esto.", nombre=bodega.nombre))
     destino = None
     if tipo == D.TRASLADO:
         destino = bodega_de(usuario, datos.get("destino"), "la bodega de destino", normal=False)
@@ -68,7 +69,8 @@ def factura_repetida(contacto, externo, datos):
     otra = D.objects.filter(contacto=contacto, externo=externo, motivo="COMPRA", estado=D.CERRADO).first()
     if otra:
         dia = timezone.localtime(otra.fecha).strftime("%d-%m")
-        raise Aviso(f"Ya registraste la factura {externo} de {contacto.nombre} el {dia}. ¿Es otra?", 409, "repetida")
+        raise Aviso(t("Ya registraste la factura {externo} de {nombre} el {dia}. ¿Es otra?",
+                      externo=externo, nombre=contacto.nombre, dia=dia), 409, "repetida")
 
 
 def cuando(datos):
@@ -105,7 +107,7 @@ def _leer_lineas(usuario, doc, datos):
         if not p:
             raise Aviso("Ese producto no existe.", 404)
         if not p.activo and doc.tipo != D.AJUSTE and datos.get("sin_senal") is not True:
-            raise Aviso(f"{p.nombre} está desactivado.")
+            raise Aviso(t("{nombre} está desactivado.", nombre=p.nombre))
         x = Linea(documento=doc, producto=p, lote=v.texto(cruda.get("lote"), "el lote", 40))
         if doc.tipo == D.AJUSTE:
             x.hecha = v.numero(cruda.get("hecha"), p.nombre)
@@ -116,17 +118,17 @@ def _leer_lineas(usuario, doc, datos):
         if doc.tipo == D.ENTRADA:
             x.costo = p.costo
             if cruda.get("costo") not in (None, ""):
-                x.costo = v.numero(cruda["costo"], f"el costo de {p.nombre}", paso=v.DIEZMIL)
+                x.costo = v.numero(cruda["costo"], t("el costo de {nombre}", nombre=p.nombre), paso=v.DIEZMIL)
             if doc.estado != D.PENDIENTE:  # numa compra por chegar o lote ainda não se conhece
                 _leer_lote(doc, x, cruda, datos)
         elif doc.motivo == "VENTA":
             x.precio = p.precio
             if usuario.es_admin and cruda.get("precio") not in (None, ""):
-                x.precio = v.pesos(cruda["precio"], f"el precio de {p.nombre}")
+                x.precio = v.pesos(cruda["precio"], t("el precio de {nombre}", nombre=p.nombre))
         if doc.estado == D.PENDIENTE:
             x.pedida, x.hecha, x.lote = x.hecha, CERO, ""
         if (p.pk, x.lote) in vistas:
-            raise Aviso(f"{p.nombre} está dos veces. Déjalo en una sola línea.")
+            raise Aviso(t("{nombre} está dos veces. Déjalo en una sola línea.", nombre=p.nombre))
         vistas.add((p.pk, x.lote))
         lineas.append(x)
     if not lineas:
@@ -143,20 +145,20 @@ def leer_hechas(doc, era, datos):
         if not p or not (pedida or p.activo):
             raise Aviso("Ese producto no existe.", 404)
         if not pedida and not entra:
-            raise Aviso(f"{p.nombre} no es de este pedido.")
+            raise Aviso(t("{nombre} no es de este pedido.", nombre=p.nombre))
         x = Linea(documento=doc, producto=p, hecha=v.numero(cruda.get("hecha"), p.nombre),
                   danada=v.numero(cruda.get("danada") or 0, p.nombre) if entra else CERO,
                   costo=pedida.costo if pedida else p.costo, precio=pedida.precio if pedida else 0)
         v.enteras(p, x.hecha, x.danada)
         if x.danada > x.hecha:
-            raise Aviso(f"{p.nombre}: hay más dañadas que las que llegaron.")
+            raise Aviso(t("{nombre}: hay más dañadas que las que llegaron.", nombre=p.nombre))
         if not x.hecha:
             continue
         if entra and doc.estado == D.PENDIENTE:
             x.lote = v.texto(cruda.get("lote"), "el lote", 40)
             _leer_lote(doc, x, cruda, datos)
         if (p.pk, x.lote) in vistas and doc.estado == D.PENDIENTE:
-            raise Aviso(f"{p.nombre} está dos veces con el mismo lote.")
+            raise Aviso(t("{nombre} está dos veces con el mismo lote.", nombre=p.nombre))
         vistas.add((p.pk, x.lote))
         lineas.append(x)
     if not lineas:
@@ -173,16 +175,17 @@ def _leer_lote(doc, x, cruda, datos):
         x.vencimiento = v.dia(cruda["vencimiento"], p.nombre)
         x.lote = x.lote or f"V{x.vencimiento.isoformat()}"
     if not x.lote:
-        raise Aviso(f"Falta el lote o el vencimiento de {p.nombre}.")
+        raise Aviso(t("Falta el lote o el vencimiento de {nombre}.", nombre=p.nombre))
     otro = Saldo.objects.filter(producto=p, lote=x.lote).first()
     if otro and not x.vencimiento:
         x.vencimiento = otro.vencimiento  # lote que já se conhece: basta o número
     if otro and otro.vencimiento != x.vencimiento:
-        raise Aviso(f"El lote {x.lote} de {p.nombre} ya existe con otro vencimiento.")
+        raise Aviso(t("El lote {lote} de {nombre} ya existe con otro vencimiento.", lote=x.lote, nombre=p.nombre))
     if x.vencimiento and x.vencimiento < timezone.localdate(cuando(datos)):
         # Já chegou vencido: não vai para a prateleira.
         if datos.get("vencido") is not True:
             if datos.get("sin_senal") is not True:
-                raise Aviso(f"{p.nombre} venció el {x.vencimiento:%d-%m-%Y}. Si entra, va a Dañados.", 409, "vencido")
+                raise Aviso(t("{nombre} venció el {vencimiento:%d-%m-%Y}. Si entra, va a Dañados.",
+                              nombre=p.nombre, vencimiento=x.vencimiento), 409, "vencido")
             doc.revisar = True
         x.danada = x.hecha

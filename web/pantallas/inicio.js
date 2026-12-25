@@ -2,6 +2,7 @@
 import { h, icono } from '../base/elementos.js';
 import { esAdmin, estado, mueve } from '../base/estado.js';
 import { varios } from '../base/formato.js';
+import { t } from '../base/idioma.js';
 import { vacio } from '../base/partes.js';
 import { api, enBodega, red } from '../base/servidor.js';
 import { local } from '../local/almacen.js';
@@ -31,48 +32,51 @@ export async function inicio() {
   const ultimos = tablaDocs({ corta: true });
   ultimos.nodo.append(...r.ultimos.map(ultimos.fila));
   return h('div.inicio', null,
-    h('h1.oculto', null, 'Inicio'),
+    h('h1.oculto', null, t('Inicio')),
     h('div.lector.solo-movil', null, buscadorDeFichas()),
-    notaGuardado('Puedes registrar y contar igual. '),
+    notaGuardado(t('Puedes registrar y contar igual.')),
     mueve() && h('div.dos.tres-pc', { class: varias ? 'cuatro' : '' },
-      grande('entrada', 'Entrada', 'entra'), grande('salida', 'Salida', 'sale'), varias && grande('traslado', 'Traslado', 'lleva'),
-      grande('conteo', 'Contar', 'cuenta-todo')),
-    h('section', null, h('h2', null, 'Para hoy'),
-      h('div.lista', null, pendientes.length ? pendientes : h('p.al-dia', null, icono('bien'), 'Todo al día.'))),
+      grande('entrada', t('Entrada'), 'entra'), grande('salida', t('Salida'), 'sale'), varias && grande('traslado', t('Traslado'), 'lleva'),
+      grande('conteo', t('Contar'), 'cuenta-todo')),
+    h('section', null, h('h2', null, t('Para hoy')),
+      h('div.lista', null, pendientes.length ? pendientes : h('p.al-dia', null, icono('bien'), t('Todo al día.')))),
     r.ultimos.length > 0 && h('section', null,
-      h('h2', null, 'Últimos movimientos', h('a', { href: '#/documentos' }, 'Ver todos')),
+      h('h2', null, t('Últimos movimientos'), h('a', { href: '#/documentos' }, t('Ver todos'))),
       ultimos.nodo),
     !r.ultimos.length && !red.sinSenal && mueve() && h('p.nota', null, esAdmin()
-      ? 'Aún no hay movimientos. Registra lo que ya tienes con una entrada de «Stock inicial».' : 'Aún no hay movimientos.'));
+      ? t('Aún no hay movimientos. Registra lo que ya tienes con una entrada de «Stock inicial».') : t('Aún no hay movimientos.')));
 }
 
-const primerDia = () => h('div', null, h('h1.oculto', null, 'Inicio'), mueve()
-  ? vacio('Empieza por tu primer producto',
-    'Solo necesitas el nombre. Después registras cuánto tienes con una entrada de «Stock inicial».',
-    h('a.boton.principal', { href: '#/productos/nuevo' }, 'Crear producto'),
-    esAdmin() && h('a.boton', { href: '#/mas/importar' }, 'Traerlos desde Excel'))
-  : vacio('Todavía no hay productos', 'Pide al administrador que los cree.'));
+const primerDia = () => h('div', null, h('h1.oculto', null, t('Inicio')), mueve()
+  ? vacio(t('Empieza por tu primer producto'),
+    t('Solo necesitas el nombre. Después registras cuánto tienes con una entrada de «Stock inicial».'),
+    h('a.boton.principal', { href: '#/productos/nuevo' }, t('Crear producto')),
+    esAdmin() && h('a.boton', { href: '#/mas/importar' }, t('Traerlos desde Excel')))
+  : vacio(t('Todavía no hay productos'), t('Pide al administrador que los cree.')));
+
+const A_MEDIAS = { entrada: t('Dejaste una entrada sin terminar'), salida: t('Dejaste una salida sin terminar'), traslado: t('Dejaste un traslado sin terminar') };
 
 function tareas(r) {
   const aqui = estado.bodega.nombre, { dias_aviso, minutos_bloqueo } = estado.empresa;
   const tarea = (clase, texto, href) =>
     h('a.fila', { href, class: clase }, h('span.punto'), h('span.crece', null, texto), icono('sigue'));
-  /** «3 pedidos por preparar». Com zero, não há tarefa. */
-  const cuantos = (n, clase, uno, muchos, resto, href) => n > 0 && tarea(clase, `${varios(n, uno, muchos)} ${resto}`, href);
+  /** Com zero, não há tarefa. */
+  const siHay = (n, clase, texto, href) => n > 0 && tarea(clase, texto, href);
   const conteo = estado.conteos.find((c) => c.bodega === estado.bodega.id), mio = conteoDe(estado.bodega.id);
-  const contados = Math.max(conteo?.contados || 0, mio ? Object.keys(mio.lineas).length : 0), mal = rechazados().length;
+  const contados = Math.max(conteo?.contados || 0, mio ? Object.keys(mio.lineas).length : 0), mal = rechazados().length, sube = porSubir() - mal;
   return [
-    cuantos(mal, 'alerta', 'movimiento', 'movimientos', 'que el servidor no aceptó', '#/pendientes'),
-    cuantos(porSubir() - mal, 'medio', 'registro', 'registros', 'por subir', '#/pendientes'),
-    mueve() && (conteo || mio) && tarea('medio', `Conteo abierto en ${aqui} (${varios(contados, 'contado', 'contados')})`, '#/conteo'),
-    aMedias().map((b) => tarea('medio', `Dejaste ${b.tipo === 'traslado' ? 'un' : 'una'} ${b.tipo} sin terminar (${varios(b.n, 'producto', 'productos')})`, '#/' + b.tipo)),
+    siHay(mal, 'alerta', varios(mal, 'movimiento que el servidor no aceptó', 'movimientos que el servidor no aceptó'), '#/pendientes'),
+    siHay(sube, 'medio', varios(sube, 'registro por subir', 'registros por subir'), '#/pendientes'),
+    mueve() && (conteo || mio) && tarea('medio', t('Conteo abierto en {bodega} ({cuantos})', { bodega: aqui, cuantos: varios(contados, 'contado', 'contados') }), '#/conteo'),
+    aMedias().map((b) => tarea('medio', `${A_MEDIAS[b.tipo]} (${varios(b.n, 'producto', 'productos')})`, '#/' + b.tipo)),
     mueve() && [
-      cuantos(r.revisar, 'alerta', 'movimiento', 'movimientos', 'por revisar', '#/documentos?filtro=revisar'),
-      cuantos(r.pedidos, 'medio', 'pedido', 'pedidos', 'por preparar', '#/documentos?filtro=pendientes'),
-      cuantos(r.compras, 'leve', 'compra', 'compras', 'por llegar', '#/documentos?filtro=pendientes')],
-    cuantos(r.vencidos, 'alerta', 'lote vencido', 'lotes vencidos', `en ${aqui}`, '#/productos?filtro=vence'),
-    cuantos(r.vencen, 'alerta', 'lote vence', 'lotes vencen', `dentro de ${varios(dias_aviso, 'día', 'días')}`, '#/productos?filtro=vence'),
-    cuantos(r.bajo, 'alerta', 'producto', 'productos', 'por agotarse', '#/productos?filtro=bajo'),
-    !estado.usuario.tiene_pin && minutos_bloqueo > 0 && tarea('leve', 'Crea un PIN para no escribir tu clave cada vez', '#/mas?abrir=pin'),
+      siHay(r.revisar, 'alerta', varios(r.revisar, 'movimiento por revisar', 'movimientos por revisar'), '#/documentos?filtro=revisar'),
+      siHay(r.pedidos, 'medio', varios(r.pedidos, 'pedido por preparar', 'pedidos por preparar'), '#/documentos?filtro=pendientes'),
+      siHay(r.compras, 'leve', varios(r.compras, 'compra por llegar', 'compras por llegar'), '#/documentos?filtro=pendientes')],
+    siHay(r.vencidos, 'alerta', t('{cuantos} en {bodega}', { cuantos: varios(r.vencidos, 'lote vencido', 'lotes vencidos'), bodega: aqui }), '#/productos?filtro=vence'),
+    siHay(r.vencen, 'alerta', t('{cuantos} dentro de {dias}',
+      { cuantos: varios(r.vencen, 'lote vence', 'lotes vencen'), dias: varios(dias_aviso, 'día', 'días') }), '#/productos?filtro=vence'),
+    siHay(r.bajo, 'alerta', varios(r.bajo, 'producto por agotarse', 'productos por agotarse'), '#/productos?filtro=bajo'),
+    !estado.usuario.tiene_pin && minutos_bloqueo > 0 && tarea('leve', t('Crea un PIN para no escribir tu clave cada vez'), '#/mas?abrir=pin'),
   ].flat().filter(Boolean);
 }

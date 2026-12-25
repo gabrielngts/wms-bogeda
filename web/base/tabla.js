@@ -11,7 +11,7 @@ export function tabla(columnas, alAbrir = () => ({})) {
   const [nombre, ...resto] = columnas, medio = resto.filter((c) => !esFin(c)), fin = resto.filter(esFin);
   const orden = [nombre, ...medio, ...fin].filter(([,, clase = '']) => !/\bsolo-movil\b/.test(clase));
   const nodo = h('div.lista.tabla', null,
-    h('div.titulos', { 'aria-hidden': 'true' }, orden.map(([t,, clase]) => h('span', { class: clase }, t))));
+    h('div.titulos', { 'aria-hidden': 'true' }, orden.map(([titulo,, clase]) => h('span', { class: clase }, titulo))));
   nodo.style.setProperty('--cols', orden.map(([,,, ancho = 'minmax(0, auto)']) => ancho).join(' '));
   const celda = (x) => ([, valor, clase]) => h('span', { class: clase }, valor(x));
   const fila = (x) => {

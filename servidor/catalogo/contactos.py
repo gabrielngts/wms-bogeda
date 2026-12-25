@@ -3,6 +3,7 @@ from ..models import Contacto
 from ..nucleo import rut
 from ..nucleo import validar as v
 from ..nucleo.base import cambiar, mio, otro_igual
+from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
 
 CAMPOS = ("id", "nombre", "rut", "es_proveedor", "es_cliente", "giro", "direccion",
@@ -37,7 +38,7 @@ def _leer(usuario, datos, c=None):
             raise Aviso("Ya tienes un contacto con ese nombre.", 409)
     otro = r.get("rut") and otro_igual(usuario, Contacto.objects, c, rut=r["rut"])
     if otro:
-        raise Aviso(f"Ese RUT ya es de {otro.nombre}.", 409)
+        raise Aviso(t("Ese RUT ya es de {nombre}.", nombre=otro.nombre), 409)
     if not (r.get("es_proveedor", c and c.es_proveedor) or r.get("es_cliente", c and c.es_cliente)):
         raise Aviso("Marca si es proveedor, cliente o ambos.")
     return r

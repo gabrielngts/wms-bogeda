@@ -1,5 +1,6 @@
 // As regras de fechar um pendente: preparar o pedido de um cliente ou receber uma compra. Aqui não há tela.
 import { medida, redondo } from '../../base/formato.js';
+import { t } from '../../base/idioma.js';
 import { borrarBorrador, guardarBorrador, leerBorrador } from '../../local/borrador.js';
 import { deAqui } from '../../local/catalogo.js';
 import { sinDecirLote } from './comun.js';
@@ -44,12 +45,12 @@ export class Preparacion {
   /** O que se pode ver errado antes de mandar: { texto, x: a linha, i: qual dos seus campos }. */
   problema() {
     for (const x of this.lineas) {
-      if (Number.isNaN(x.hecha) || Number.isNaN(x.danada)) return { texto: `Revisa los números de ${x.nombre}.`, x, i: 0 };
-      if (!this.entra && x.hecha > x.pedida) return { texto: `El pedido es de ${medida(x.pedida, x.unidad)} de ${x.nombre}.`, x, i: 0 };
-      if ((x.danada || 0) > (x.hecha || 0)) return { texto: `${x.nombre}: hay más dañadas que las que llegaron.`, x, i: 1 };
-      if (this.entra && x.hecha > 0 && sinDecirLote(x)) return { texto: `Falta el lote o el vencimiento de ${x.nombre}.`, x, i: 2 };
+      if (Number.isNaN(x.hecha) || Number.isNaN(x.danada)) return { texto: t('Revisa los números de {nombre}.', { nombre: x.nombre }), x, i: 0 };
+      if (!this.entra && x.hecha > x.pedida) return { texto: t('El pedido es de {pedida} de {nombre}.', { pedida: medida(x.pedida, x.unidad), nombre: x.nombre }), x, i: 0 };
+      if ((x.danada || 0) > (x.hecha || 0)) return { texto: t('{nombre}: hay más dañadas que las que llegaron.', { nombre: x.nombre }), x, i: 1 };
+      if (this.entra && x.hecha > 0 && sinDecirLote(x)) return { texto: t('Falta el lote o el vencimiento de {nombre}.', { nombre: x.nombre }), x, i: 2 };
     }
-    return this.total('hecha') ? null : { texto: this.entra ? 'Escribe cuánto llegó.' : 'Todavía no hay nada preparado.' };
+    return this.total('hecha') ? null : { texto: this.entra ? t('Escribe cuánto llegó.') : t('Todavía no hay nada preparado.') };
   }
   datos(extra) {
     return {

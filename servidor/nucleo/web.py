@@ -41,7 +41,7 @@ def _cargar():
             r[f.relative_to(settings.WEB).as_posix()] = (f.read_bytes(), tipo)
     # O sw.js recebe a lista de arquivos e uma versão que muda sozinha quando qualquer um deles muda.
     version = hashlib.sha256(b"".join(n.encode() + c for n, (c, _) in sorted(r.items()))).hexdigest()[:12]
-    guarda = ["/"] + ["/" + n for n in sorted(r) if n not in ("sw.js", "index.html") and not n.startswith("lib/")]
+    guarda = ["/"] + ["/" + n for n in sorted(r) if n not in ("sw.js", "index.html") and not n.startswith(("lib/", "idiomas/"))]
     _poner(r, "sw.js", b"__VERSION__", version)
     _poner(r, "sw.js", b"['__ARCHIVOS__']", json.dumps(guarda))
     # O navegador baixa todos os módulos juntos, em vez de descobrir um dentro do outro.

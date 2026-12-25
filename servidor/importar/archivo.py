@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 import openpyxl
 
 from ..nucleo import validar as v
+from ..nucleo.idioma import en_todos, t
 from ..nucleo.validar import Aviso, bonito
 
 MAX_BYTES, MAX_FILAS, MAX_ABIERTO = 5_000_000, 5_000, 80_000_000
@@ -56,15 +57,15 @@ def _leer_xlsx(crudo, hoja):
 
 def _leer_csv(crudo):
     try:
-        t = crudo.decode("utf-8-sig")
+        texto = crudo.decode("utf-8-sig")
     except UnicodeDecodeError:
-        t = crudo.decode("cp1252", "replace")  # o CSV do Excel em espanhol
-    if "\x00" in t:
+        texto = crudo.decode("cp1252", "replace")  # o CSV do Excel em espanhol
+    if "\x00" in texto:
         raise Aviso("Ese archivo no es una planilla. Usa .xlsx o .csv.")
-    cabeza = "\n".join(t.splitlines()[:5])
+    cabeza = "\n".join(texto.splitlines()[:5])
     separador = max(";,\t", key=cabeza.count)
     try:
-        filas = [f[:60] for f in csv.reader(io.StringIO(t), delimiter=separador)]
+        filas = [f[:60] for f in csv.reader(io.StringIO(texto), delimiter=separador)]
     except csv.Error:
         raise Aviso("No se pudo leer el archivo. Guárdalo como .xlsx.") from None
     if len(filas) > MAX_FILAS + 50:
@@ -82,12 +83,12 @@ def titulos(filas):
 
 def adivinar(campos, nombres):
     """Que coluna é cada campo, pelo título."""
-    libres = {i: _llano(t) for i, t in enumerate(nombres) if hay(t)}
+    libres = {i: _llano(x) for i, x in enumerate(nombres) if hay(x)}
     r = {}
-    for campo, (_, conocidos) in campos.items():
-        # na ordem da lista: «sku» ganha de «cod» quando a planilha tem os dois
-        for conocido in conocidos.split():
-            i = next((i for i, t in libres.items() if t == conocido), None)
+    for campo, (nombre, conocidos) in campos.items():
+        # Primeiro o nome que a tela mostra. Depois na ordem da lista: «sku» ganha de «cod» se a planilha tem os dois.
+        for conocido in [*map(_llano, en_todos(nombre)), *conocidos.split()]:
+            i = next((i for i, x in libres.items() if x == conocido), None)
             if i is not None:
                 r[campo] = i
                 del libres[i]
@@ -95,9 +96,8 @@ def adivinar(campos, nombres):
     return r
 
 
-def _llano(t):
-    t = unicodedata.normalize("NFD", str(t).lower())
-    return re.sub(r"[^a-z0-9]", "", t)
+def _llano(x):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", str(x).lower()))
 
 
 # ---------------------------------------------------------------- células
@@ -120,19 +120,19 @@ def numero(x):
     if isinstance(x, (int, float, Decimal)):
         n = Decimal(str(x))
     else:
-        t = re.sub(r"[\s$\u00a0]", "", str(x)).replace("−", "-")
-        if "." in t and t.rfind(".") > t.rfind(",") > -1:  # 1,990.50: escrito como nos Estados Unidos
-            t = t.replace(",", "")
-        elif "," in t:
-            t = t.replace(".", "").replace(",", ".")
-        elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
-            t = t.replace(".", "")
+        s = re.sub(r"[\s$\u00a0]", "", str(x)).replace("−", "-")
+        if "." in s and s.rfind(".") > s.rfind(",") > -1:  # 1,990.50: escrito como nos Estados Unidos
+            s = s.replace(",", "")
+        elif "," in s:
+            s = s.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):
+            s = s.replace(".", "")
         try:
-            n = Decimal(t)
+            n = Decimal(s)
         except InvalidOperation:
-            raise Aviso(f"«{str(x)[:20]}» no es un número") from None
+            raise Aviso(t("«{x}» no es un número", x=str(x)[:20])) from None
     if not n.is_finite() or abs(n) > v.TOPE:
-        raise Aviso(f"«{str(x)[:20]}» no es un número válido")
+        raise Aviso(t("«{x}» no es un número válido", x=str(x)[:20]))
     return n
 
 
@@ -147,7 +147,7 @@ def precio(x):
     """Um preço de 1,99 é o 1.990 que o Excel entendeu mal."""
     n = plata(x)
     if n is not None and n % 1 and n < 1000:
-        raise Aviso(f"el precio dice {bonito(n)}. Escríbelo sin puntos, comas ni decimales")
+        raise Aviso(t("el precio dice {n}. Escríbelo sin puntos, comas ni decimales", n=bonito(n)))
     return n
 
 
@@ -159,15 +159,15 @@ def codigo(x):
         if x % 1:
             raise Aviso("el código tiene decimales")
         return str(int(x))
-    t = str(x).strip()
-    if re.fullmatch(r"\d[.,]?\d*E\+\d+", t, re.I):
+    s = str(x).strip()
+    if re.fullmatch(r"\d[.,]?\d*E\+\d+", s, re.I):
         raise Aviso("Excel cortó el código (sale con E+). Cambia la columna a formato número y guarda de nuevo")
-    return v.texto(t, "código", 60)
+    return v.texto(s, "el código", 60)
 
 
 def no_negativo(n, nombre):
     if n < 0:
-        raise Aviso(f"{nombre} es negativo")
+        raise Aviso(t("{nombre} es negativo", nombre=t(nombre)))
     return n
 
 
