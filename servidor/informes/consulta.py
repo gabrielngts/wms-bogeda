@@ -143,7 +143,7 @@ def _contactos(usuario, **papel):
 def _donde(usuario, informe, valores):
     """As condições e os seus valores. A empresa vai sempre, e quem a põe é este arquivo."""
     e = usuario.empresa
-    p = {"empresa": e.pk, "iva": e.iva, "dias_aviso": e.dias_aviso, "bodega": None, "cada": "day"}
+    p = {"empresa": e.pk, "dias_aviso": e.dias_aviso, "bodega": None, "cada": "day"}
     partes = []
     for k, f in FUENTES[informe.fuente].filtros.items():
         x = valores.get(k)

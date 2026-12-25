@@ -96,6 +96,8 @@ class Libro:
         Saldo.objects.bulk_update([s for s in saldos if s.pk is not None], ["cantidad"], batch_size=500)
         Movimiento.objects.bulk_create(self.movimientos)
         guardar_costos(self.costos.values())
+        # O que volta de uma venda leva o IVA dela, ainda que o de hoje seja outro.
+        self.doc.iva = self.doc.origen.iva if self.doc.motivo == "DEVOLUCION" else empresa.iva
         cerrar_documento(self.doc, self.usuario)
         tocar(empresa, {m.producto_id for m in self.movimientos} | set(tambien))
 

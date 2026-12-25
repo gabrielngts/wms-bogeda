@@ -44,7 +44,7 @@ def _hasta(tope, decimales=0):
 # título -> {nome: (como se lê, o que faz)}. Parâmetro novo é uma linha aqui e uma coluna em Empresa.
 PARAMETROS = {
     "ventas": {
-        "iva": (_hasta(100, 2), "IVA en %. También cambia el neto de los documentos ya registrados."),
+        "iva": (_hasta(100, 2), "IVA en %. Vale para lo que se registre desde ahora."),
         "vende_sin_stock": (_si_no, "Vender aunque el stock no alcance: queda en negativo."),
     },
     "funciones": {

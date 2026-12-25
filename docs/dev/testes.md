@@ -34,10 +34,11 @@ CUIDADO: não rode duas execuções ao mesmo tempo. As duas usam o mesmo banco t
 | `test_integrar.py` | Chaves, leitura e envio pela API externa, enlace vivo, importação de contatos e compras |
 | `test_informes.py` | Os números de cada informe, quem vê o quê, SQL fechado, arquivos e informes próprios |
 | `test_idiomas.py` | Nenhum texto sem tradução e nenhuma tradução sobrando |
+| `test_fallas.py` | Em produção, um erro do programa fica no registro, com a quem aconteceu e sem chaves |
 | `test_estructura.py` | A ordem das áreas, quem escreve saldo, quem entra em cada endereço e os imports da web |
 | `test_documentacion.py` | A ajuda diz os nomes que o app usa. `docs/dev/` cita todas as áreas e tabelas |
 
-`test_estructura.py` e parte de `test_idiomas.py` e `test_documentacion.py` não usam o banco. Rodam em segundos.
+`test_fallas.py`, `test_estructura.py` e parte de `test_idiomas.py` e `test_documentacion.py` não usam o banco. Rodam em segundos.
 
 ## Como escrever um teste
 

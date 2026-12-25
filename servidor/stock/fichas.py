@@ -78,7 +78,7 @@ def documento(usuario, pk):
                      danada=x.danada, lotes=lotes.get(x.producto_id, []), devuelto=devuelto.get(x.producto_id, 0))
               for x in d.lineas.all()]
     total = sum(v.redondear(x.hecha * x.precio) for x in d.lineas.all())
-    neto = v.redondear(total / (1 + usuario.empresa.iva / 100))
+    neto = v.redondear(total / (1 + (d.iva or 0) / 100))
     r = {
         **fila(d), "nota": d.nota, "lineas": lineas, "uid": str(d.uid),
         "origen": enlace(d.origen), "derivados": [enlace(x) for x in derivados],

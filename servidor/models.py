@@ -233,6 +233,7 @@ class Documento(models.Model):
     creado_por = ref(Usuario)
     cerrado_por = ref(Usuario, null=True, blank=True)
     cerrado = models.DateTimeField(null=True, blank=True)
+    iva = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # o do dia em que fechou
 
     class Meta:
         db_table = "documento"
@@ -258,6 +259,10 @@ class Documento(models.Model):
             models.CheckConstraint(
                 condition=Q(destino__isnull=True) | ~Q(destino=F("bodega")),
                 name="documento_origen_destino",
+            ),
+            # Sem ele, a venda sumiria calada da soma do neto.
+            models.CheckConstraint(
+                condition=Q(cerrado__isnull=True) | Q(tipo="CONTEO") | Q(iva__isnull=False), name="documento_iva"
             ),
         ]
         indexes = [models.Index(fields=["empresa", "estado", "tipo"], name="documento_estado_i")]

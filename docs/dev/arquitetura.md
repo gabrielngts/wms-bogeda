@@ -9,7 +9,7 @@ Cada área é uma pasta em `servidor/`. A ordem abaixo é a lista `ORDEN` de `se
 
 | Área | O que faz | Onde começar a ler |
 |---|---|---|
-| `nucleo` | Peças sem regra de negócio: endereço, erro, validação, idioma, planilha, freio, versão, entrega da web | `nucleo/http.py`, `nucleo/base.py` |
+| `nucleo` | Peças sem regra de negócio: endereço, erro, validação, idioma, planilha, freio, versão, registro de erros, entrega da web | `nucleo/http.py`, `nucleo/base.py` |
 | `stock` | Documentos, saldo, custo, lote, anulação, devolução | `stock/motor.py`, `stock/libro.py` |
 | `conteo` | Contagem de bodega e ajuste da diferença | `conteo/reglas.py` |
 | `catalogo` | Produtos, códigos, contatos | `catalogo/productos.py` |
@@ -124,6 +124,7 @@ Não há inteligência artificial nem serviço de fora. O número vem sempre do 
 | Isolamento por empresa | `mio` e `bodega_de` respondem 404 para o que é de outra empresa. `_donde` põe a empresa em todo informe | `nucleo/base.py`, `informes/consulta.py` |
 | CSRF | O do Django, em toda escrita com sessão. A falha responde 403 `csrf` em JSON | `sin_csrf` em `nucleo/http.py` |
 | CSP | Só arquivos do próprio domínio. A câmera só abre no próprio site | `nucleo/web.py` |
+| Registro de erros | Em produção, um erro 500 sai no log do contêiner, com o rastro, a empresa, o usuário e o código da sessão. As chaves de integração se apagam do texto | `LOGGING` em `servidor/config.py`, `nucleo/fallas.py` |
 | Freio de tentativas | Em 15 minutos: 5 falhas por correio e lugar, 50 por lugar, 100 por correio | `_topes` em `cuentas/sesion.py`, `nucleo/freno.py` |
 | Chaves de API | Aparecem uma vez. O banco guarda só o SHA-256. Só valem em `/api/v1/` | `integrar/llaves.py` |
 | Parâmetros | O administrador do cliente não muda opções. A tela pede uma chave que vale um dia e uma empresa: HMAC da `CLAVE_SECRETA`. Cinco erros travam 15 minutos | `cuentas/parametros.py`, `clave_de_soporte` em `nucleo/version.py` |

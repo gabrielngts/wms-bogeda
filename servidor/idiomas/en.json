@@ -201,7 +201,7 @@
 "Hay {n} productos sin contar. ¿Los dejas como están o en cero?": "There are {n} uncounted products. Leave them as they are or set them to zero?",
 "Hay {n} vencidos o por vencer.": "{n} expired or about to expire.",
 "Hoy": "Today",
-"IVA en %. También cambia el neto de los documentos ya registrados.": "VAT in %. It also changes the net of documents already recorded.",
+"IVA en %. Vale para lo que se registre desde ahora.": "VAT in %. It applies to what is recorded from now on.",
 "Importado desde Excel": "Imported from Excel",
 "Indica qué devolvieron.": "Say what was returned.",
 "Ir a esa pantalla": "Go to that screen",

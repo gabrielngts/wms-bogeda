@@ -68,6 +68,8 @@ O repositório público deixa qualquer um copiar o que você quer vender. Para f
 3. Peça o código de *Instalación*, do rodapé, e rode `bodega soporte CODIGO`.
 4. No app dele, como administrador, clique na versão do rodapé, escreva a chave e cole os parâmetros.
 
+Confira o `iva` antes da primeira venda. Mudar depois vale só para o que se registrar dali em diante.
+
 O texto dos parâmetros serve de um cliente para outro. Guarde um modelo por tipo de negócio.
 
 ## Quem pode criar conta
@@ -95,7 +97,7 @@ Antes do primeiro cliente, use um domínio seu:
 | `bodega soporte CODIGO` | De quem é o código do rodapé do app: empresa, pessoa, hora e versão. Com o da instalação, mostra a chave do dia para mudar os parâmetros |
 | `bodega contacto TELEFONE` | Põe no app como o cliente fala com você: telefone, e-mail ou endereço |
 | `bodega aviso ENDEREÇO` | Liga o e-mail de quando o servidor cai ou um backup falha |
-| `bodega registro` | Últimas mensagens e erros |
+| `bodega registro` | Últimas mensagens e erros. Um erro do app traz a empresa, o usuário e o código de *Sesión* do rodapé: com ele, `bodega soporte CODIGO` diz quem é |
 
 Toda madrugada o servidor faz um backup, restaura num banco à parte e confere se o saldo bate com os movimentos. Só então o backup conta como bom. Guarda os 14 últimos em `/opt/bodega/respaldos`. O resultado fica em `/var/log/bodega.log`.
 

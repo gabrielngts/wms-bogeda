@@ -206,7 +206,7 @@ movimientos = Fuente(
 # A devolução de uma venda resta, com o preço e o custo da venda original.
 _SIGNO = "(case d.motivo when 'VENTA' then 1 else -1 end)"
 _TOTAL = f"{_SIGNO} * round(l.hecha * l.precio)"
-_NETO = f"{_TOTAL} / (1 + %(iva)s / 100)"
+_NETO = f"{_TOTAL} / (1 + d.iva / 100)"  # o IVA de cada venda, não o de hoje
 _COSTO = f"{_SIGNO} * l.hecha * l.costo"
 _VENTAS = "count(distinct d.id) filter (where d.motivo = 'VENTA')"
 # Quanto somam as que vendem mais que esta, sem contar esta: até 80 % é A, até 95 % é B.

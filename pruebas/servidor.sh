@@ -73,6 +73,12 @@ ok "app caído: o pulso para" tem "$(bodega pulso 2>&1)" "O app não responde"
 dc start app; esperar
 ok "endereço de aviso com espaço não entra" no bodega aviso "https://a b"
 
+dc stop db
+ok "sem banco, o app diz que falhou" [ "$(curl -sS -m 60 -b "$GALLETAS" -o /dev/null -w '%{http_code}' "https://$D/api/yo")" = 500 ]
+ok "e o erro fica no registro, com o rastro" tem "$(bodega registro 300 2>&1)" "OperationalError"
+dc start db
+for _ in $(seq 60); do dc exec -T db pg_isready -q -h 127.0.0.1 -U bodega && break; sleep 1; done
+
 echo "== Restaurar"
 crear "$(valor CODIGO_ALTA)" Nueva nueva@demo.cl >/dev/null
 ok "a conta criada depois do backup existe" tem "$(entrar nueva@demo.cl "$CLAVE")" "nueva@demo.cl"

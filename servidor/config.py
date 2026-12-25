@@ -87,3 +87,15 @@ SECURE_SSL_REDIRECT = not DEBUG
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_HSTS_SECONDS = 0 if DEBUG else 60 * 60 * 24 * 30
 X_FRAME_OPTIONS = "DENY"
+
+# Em produção o Django só manda os erros por e-mail, e aqui não há e-mail: sem isto eles somem.
+# Só ERROR: um pedido recusado é normal e encheria o registro.
+if not DEBUG:
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"falla": {"()": "servidor.nucleo.fallas.Formato", "format": "{asctime} {levelname} {message}", "style": "{"}},
+        "handlers": {"salida": {"class": "logging.StreamHandler", "formatter": "falla"}},
+        "loggers": {"django": {"handlers": ["salida"], "level": "ERROR", "propagate": False}},
+        "root": {"handlers": ["salida"], "level": "WARNING"},
+    }

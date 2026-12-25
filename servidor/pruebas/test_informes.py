@@ -50,6 +50,27 @@ class Informes(Base, TestCase):
 
     # ------------------------------------------------ as somas
 
+    def test_cambiar_el_iva_no_toca_lo_ya_vendido(self):
+        def vender():
+            return self.doc("SALIDA", "VENTA", {"producto": self.p.pk, "cantidad": 10, "precio": 1190})
+
+        def neto(d):
+            r = self.cliente(self.admin).get(f"/api/documentos/{d.pk}").json()
+            return r["neto"], r["impuesto"]
+
+        vieja = vender()
+        pedido = self.doc("SALIDA", "VENTA", {"producto": self.p.pk, "cantidad": 10, "precio": 1190}, pendiente=True,
+                          contacto=Contacto.objects.create(empresa=self.e, nombre="Obra", es_cliente=True).pk)
+        self.e.iva = 0
+        self.e.save()
+        nueva = vender()
+        motor.entregar(self.admin, pedido.pk, {"lineas": [{"producto": self.p.pk, "hecha": 10}]})
+        self.assertEqual([neto(x) for x in (vieja, nueva, pedido)], [(10000, 1900), (11900, 0), (11900, 0)])
+        self.assertEqual(self.tabla("ventas_producto")[0]["neto"], 33800)
+        # O que volta da venda velha resta com o IVA dela.
+        motor.devolver(self.admin, vieja.pk, {"uid": str(uuid.uuid4()), "lineas": [{"producto": self.p.pk, "cantidad": 10}]})
+        self.assertEqual(self.tabla("ventas_producto")[0]["neto"], 23800)
+
     def test_ventas_restan_devoluciones_y_olvidan_lo_anulado(self):
         v1 = self.doc("SALIDA", "VENTA", {"producto": self.p.pk, "cantidad": 10, "precio": 1190}, {"producto": self.pan.pk, "cantidad": 5, "precio": 1000})
         self.doc("SALIDA", "CONSUMO", {"producto": self.p.pk, "cantidad": 3})

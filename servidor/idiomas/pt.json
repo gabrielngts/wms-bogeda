@@ -201,7 +201,7 @@
 "Hay {n} productos sin contar. ¿Los dejas como están o en cero?": "Há {n} produtos sem contar. Ficam como estão ou em zero?",
 "Hay {n} vencidos o por vencer.": "Há {n} vencidos ou a vencer.",
 "Hoy": "Hoje",
-"IVA en %. También cambia el neto de los documentos ya registrados.": "IVA em %. Também muda o líquido dos documentos já registrados.",
+"IVA en %. Vale para lo que se registre desde ahora.": "IVA em %. Vale para o que for registrado daqui em diante.",
 "Importado desde Excel": "Importado do Excel",
 "Indica qué devolvieron.": "Indique o que devolveram.",
 "Ir a esa pantalla": "Ir para essa tela",

@@ -44,6 +44,7 @@ erDiagram
 - Quase toda chave estrangeira usa `PROTECT`: o que tem história não se apaga, se desativa. `linea` é exceção: vai com o seu documento.
 - `documento.origen` liga um documento ao que o gerou: o resto de um pedido, a anulação, a devolução, o ajuste de uma contagem. O caminho inverso é `derivados`.
 - `documento.destino` só existe num traslado.
+- `documento.iva` guarda a taxa do momento em que fechou. Está vazio num pendente e numa contagem.
 - `movimiento` guarda o custo do dia. O valor de uma venda antiga não muda com o custo de hoje.
 
 ## Tipos e estados de um documento
@@ -81,6 +82,7 @@ O código valida antes, com um texto claro. As restrições são a última barre
 | Um documento por uid, em cada empresa | `documento_uid` |
 | Um número por tipo, em cada empresa | `documento_numero` |
 | Traslado tem destino, e só ele. O destino não é a origem | `documento_destino`, `documento_origen_destino` |
+| Um documento fechado tem IVA, menos a contagem | `documento_iva` |
 | Uma contagem aberta por bodega | `conteo_abierto` |
 | Um produto e lote por documento | `linea_unica` |
 | Um movimento nunca é zero | `movimiento_no_cero` |

@@ -143,6 +143,7 @@ Testes: `test_fecha_solo_sin_senal`, `test_ventas_de_otro_dia`, `test_lote_y_fec
 
 - A moeda é o peso chileno, sem centavos. O meio peso sobe (`redondear` em `nucleo/validar.py`).
 - O preço leva IVA. O custo não leva. O neto é o total dividido por `1 + iva / 100`.
+- Cada documento guarda o IVA do momento em que fechou (`documento.iva`). Mudar o da empresa não toca no que já fechou. Uma devolução leva o IVA da venda.
 - O total de cada linha se arredonda, e depois se soma.
 - A quantidade tem 3 casas. Um produto em `UN` só aceita inteiros (`enteras`).
 - O preço de uma venda é o do produto. Só o `ADMIN` pode mandar outro. Numa venda importada é a média das linhas, com 4 casas.
