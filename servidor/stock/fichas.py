@@ -85,7 +85,7 @@ def documento(usuario, pk):
         "total": total if d.motivo == "VENTA" else None, "neto": neto, "impuesto": total - neto,
         "se_anula": se_anula(usuario, d),
         "se_devuelve": d.estado == D.CERRADO and d.motivo in ("VENTA", "CONSUMO")
-        and any(x["devuelto"] < x["hecha"] for x in lineas),
+        and sum(devuelto.values()) < sum(x["hecha"] for x in lineas),
     }
     if usuario.es_admin and d.tipo == D.ENTRADA:
         r["neto_compra"] = sum(v.redondear(x.hecha * x.costo) for x in d.lineas.all())

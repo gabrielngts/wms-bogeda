@@ -175,9 +175,11 @@ def _leer_lote(doc, x, cruda, datos):
     if not x.lote:
         raise Aviso(f"Falta el lote o el vencimiento de {p.nombre}.")
     otro = Saldo.objects.filter(producto=p, lote=x.lote).first()
+    if otro and not x.vencimiento:
+        x.vencimiento = otro.vencimiento  # lote que já se conhece: basta o número
     if otro and otro.vencimiento != x.vencimiento:
         raise Aviso(f"El lote {x.lote} de {p.nombre} ya existe con otro vencimiento.")
-    if x.vencimiento and x.vencimiento < timezone.localdate():
+    if x.vencimiento and x.vencimiento < timezone.localdate(cuando(datos)):
         # Já chegou vencido: não vai para a prateleira.
         if datos.get("vencido") is not True:
             if datos.get("sin_senal") is not True:

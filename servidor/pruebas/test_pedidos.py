@@ -20,6 +20,7 @@ from ..models import (
 )
 from ..nucleo.validar import Aviso
 from ..stock import motor
+from ..stock.fichas import documento
 from .base import ConPedidos
 
 
@@ -50,7 +51,7 @@ class Pedidos(ConPedidos, TestCase):
 
     def test_t09_entrega_incompleta(self):
         self.entra(20)
-        d = self.pedido(10)
+        d = self.pedido(10, entrega=self.en(1), nota="timbre 2")
         e = self.falla("Falta decidir", self.entrega, d, 6)
         self.assertEqual(e.codigo, "faltan")
         self.entrega(d, 6, resto="pendiente")
@@ -60,7 +61,7 @@ class Pedidos(ConPedidos, TestCase):
         self.assertEqual((resto.estado, resto.tipo, resto.contacto_id, resto.lineas.get().pedida),
                          ("PENDIENTE", "SALIDA", self.roble.pk, 4))
         self.assertEqual(self.stock()["disponible"], 10)
-        self.assertEqual(resto.lineas.get().precio, 1990)
+        self.assertEqual((resto.lineas.get().precio, resto.nota, str(resto.entrega)), (1990, "timbre 2", self.en(1)))
 
     def test_no_se_entregara_lo_que_falta(self):
         self.entra(20)
@@ -155,6 +156,13 @@ class Pedidos(ConPedidos, TestCase):
         self.assertEqual((self.saldo(), self.stock()["disponible"]), (20, 16))
 
     # ------------------------------------------------ compra por chegar
+
+    def test_quien_entrego_hoy_puede_deshacerlo(self):
+        self.entra(20)
+        d = self.entrega(self.pedido(8), 8, quien=self.luis)  # o pedido é da Ana
+        motor.anular(self.luis, d.pk)
+        d = self.entrega(self.pedido(8, quien=self.luis), 8)  # e este quem entregou foi a Ana
+        self.falla("Solo puedes anular", motor.anular, self.luis, d.pk)
 
     def test_t10_recibir_con_danadas(self):
         d = self.compra(50, 2000)
@@ -296,6 +304,32 @@ class Pedidos(ConPedidos, TestCase):
         y = self.yogur(C=(4, 1), B=(20, 90))
         Saldo.objects.filter(lote="C").update(vencimiento=self.en(-1))
         self.falla("El lote C venció el", self.doc, "SALIDA", "VENTA", {"producto": y.pk, "cantidad": 1, "lote": "C"})
+
+    def test_lote_que_vencio_despues_de_venderse_sin_senal(self):
+        y = self.yogur(A=(4, 5))
+        Saldo.objects.filter(lote="A").update(vencimiento=self.en(-1))
+        ayer = (timezone.now() - timedelta(days=1)).isoformat()
+        for lote in ("A", ""):  # ontem ainda valia
+            d = self.doc("SALIDA", "VENTA", {"producto": y.pk, "cantidad": 1, "lote": lote}, sin_senal=True, fecha=ayer)
+            self.assertFalse(d.revisar)
+        # R37: vendido já vencido, sem sinal. A mercadoria saiu: entra e se revisa.
+        d = self.doc("SALIDA", "VENTA", {"producto": y.pk, "cantidad": 1, "lote": "A"}, sin_senal=True)
+        self.assertTrue(d.revisar)
+        self.assertEqual(self.lotes(y), {"A": 1})
+
+    def test_la_linea_sin_lote_no_gasta_el_que_otra_pidio(self):
+        y = self.yogur(A=(4, 10), B=(20, 80))
+        d = self.doc("SALIDA", "VENTA", {"producto": y.pk, "cantidad": 3}, {"producto": y.pk, "cantidad": 3, "lote": "A"})
+        self.assertEqual(self.lotes(y), {"B": 18})
+        motor.devolver(self.admin, d.pk, {"uid": str(uuid.uuid4()), "lineas": [{"producto": y.pk, "cantidad": 5}]})
+        self.assertTrue(documento(self.admin, d.pk)["se_devuelve"])  # ainda falta uma
+
+    def test_lote_conocido_no_pide_la_fecha(self):
+        y = self.yogur(A=(4, 10))
+        self.doc("ENTRADA", "COMPRA", {"producto": y.pk, "cantidad": 1, "lote": "A"})
+        self.assertEqual(self.lotes(y), {"A": 5})
+        self.falla("Revisa la fecha", self.doc, "ENTRADA", "COMPRA",
+                   {"producto": y.pk, "cantidad": 1, "lote": "B", "vencimiento": "0027-01-05"})
 
     def test_ajustar_un_lote(self):
         y = self.yogur(A=(4, 10), B=(20, 90))

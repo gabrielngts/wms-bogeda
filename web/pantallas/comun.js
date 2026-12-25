@@ -4,7 +4,7 @@ import { estado } from '../base/estado.js';
 import { conSigno, cuando, diaSolo, juntar, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
 import { elegir, formulario } from '../base/formularios.js';
 import { api, red } from '../base/servidor.js';
-import { local } from '../local/almacen.js';
+import { hoy, local } from '../local/almacen.js';
 import { deAqui } from '../local/catalogo.js';
 import { ciclo, conRespaldo } from '../local/ciclo.js';
 
@@ -44,6 +44,7 @@ export function filaDoc(d, momento = cuando(d.fecha)) {
         ? juntar(cosas, !abierto ? momento : d.entrega && `${entra ? 'llega' : 'para'} ${diaSolo(d.entrega).toLowerCase()}`, estado.bodegas.length > 1 && d.bodega)
         : juntar(cosas, momento, d.quien)),
       abierto && h('span.estado.pendiente', null, entra ? 'por llegar' : 'por preparar'),
+      abierto && d.entrega && d.entrega < hoy() && h('span.marca-roja', null, entra ? 'atrasada' : 'atrasado'),
       d.revisar && h('span.marca-roja', null, 'por revisar'),
       anulado && h('span.marca-gris', null, 'anulado')),
     d.cantidad !== null && h('span.cifra', { class: conSentido > 0 && !anulado ? 'verde' : '' }, (conSentido ? conSigno : num)(d.cantidad)));

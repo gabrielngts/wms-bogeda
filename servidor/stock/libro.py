@@ -124,9 +124,9 @@ def salida(libro, lineas, empresa, sin_senal, reservado):
         if doc.destino_id:
             libro.mover(p, doc.destino_id, lote, vencimiento, n, p.costo)
 
-    for x in lineas:
+    for x in sorted(lineas, key=lambda x: not x.lote):  # quem pediu um lote tira antes de quem aceita qualquer um
         p = x.producto
-        lotes, disponible = _pueden_salir(libro, x, reservado.get(p.pk, CERO))
+        lotes, disponible = _pueden_salir(libro, x, reservado.get(p.pk, CERO), sin_senal)
         if x.hecha > disponible and not (sin_stock or sin_senal):
             faltas.append(_texto_falta(doc, p, disponible, reservado.get(p.pk, CERO)))
             continue
@@ -163,15 +163,19 @@ def reservas(doc, lineas):
     )
 
 
-def _pueden_salir(libro, linea, reservado):
-    """Os lotes que podem sair e quanto há disponível."""
-    hoy, lotes = timezone.localdate(), libro.lotes(linea.producto_id, libro.doc.bodega_id)
-    if not _todo_sale(libro.doc):
-        vencidos = [s for s in lotes if s.vencimiento and s.vencimiento < hoy]
-        for s in vencidos:
-            if s.lote == linea.lote:
-                raise Aviso(f"El lote {s.lote} venció el {s.vencimiento:%d-%m}. Regístralo como merma.")
-        lotes = lotes[len(vencidos):]  # vêm na frente
+def _pueden_salir(libro, linea, reservado, sin_senal):
+    """Os lotes que podem sair e quanto há disponível. Vencido é o que já não valia no dia em que saiu."""
+    doc, lotes = libro.doc, libro.lotes(linea.producto_id, libro.doc.bodega_id)
+    if not _todo_sale(doc):
+        dia = timezone.localdate(doc.fecha)
+        vencidos = [s for s in lotes if s.vencimiento and s.vencimiento < dia]
+        elegido = next((s for s in vencidos if s.lote == linea.lote), None)
+        if elegido and not sin_senal:
+            raise Aviso(f"El lote {elegido.lote} venció el {elegido.vencimiento:%d-%m}. Regístralo como merma.")
+        if elegido:  # sem sinal já saiu (R37): se registra e se revisa
+            doc.revisar = True
+        else:
+            lotes = lotes[len(vencidos):]  # vêm na frente
     disponible = sum((s.cantidad for s in lotes), CERO) - reservado
     if linea.lote:
         lotes = [s for s in lotes if s.lote == linea.lote]

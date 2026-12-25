@@ -146,7 +146,8 @@ def entregar(usuario, pk, datos):
         libro.cerrar(empresa, [x.producto_id for x in era])
         if faltan and resto == "pendiente":
             otro = nuevo_documento(usuario, doc.tipo, doc.motivo, uid=uuid.uuid5(doc.uid, "resto"), origen=doc,
-                                   estado=D.PENDIENTE, bodega_id=doc.bodega_id, contacto_id=doc.contacto_id, nota=doc.nota)
+                                   estado=D.PENDIENTE, bodega_id=doc.bodega_id, contacto_id=doc.contacto_id,
+                                   entrega=doc.entrega, nota=doc.nota)
             Linea.objects.bulk_create(
                 Linea(documento=otro, producto=x.producto, pedida=n, costo=x.costo, precio=x.precio) for x, n in faltan)
     return doc
@@ -171,11 +172,14 @@ def _cambiar_lineas(doc, era, lineas):
 
 
 def se_anula(usuario, doc):
-    """O bodeguero só desfaz o que é dele: um pendente, ou o que registrou hoje."""
+    """O bodeguero só desfaz o que é dele: o pendente que criou, ou o que fechou hoje."""
     if doc.tipo == D.CONTEO or doc.motivo == "ANULACION" or doc.estado not in (D.PENDIENTE, D.CERRADO):
         return False
-    return usuario.es_admin or doc.creado_por_id == usuario.pk and (
-        doc.estado == D.PENDIENTE or timezone.localdate(doc.cerrado) == timezone.localdate())
+    if usuario.es_admin:
+        return True
+    if doc.estado == D.PENDIENTE:
+        return doc.creado_por_id == usuario.pk
+    return doc.cerrado_por_id == usuario.pk and timezone.localdate(doc.cerrado) == timezone.localdate()
 
 
 def anular(usuario, pk, confirmar=False):
