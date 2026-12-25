@@ -9,7 +9,7 @@ from functools import cache
 
 from django.conf import settings
 
-VERSION = "1.7"
+VERSION = "1.8"
 
 
 @cache

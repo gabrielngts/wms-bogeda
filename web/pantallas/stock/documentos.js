@@ -35,7 +35,7 @@ function lista(texto, filtro) {
 }
 
 export const documentos = async ({ q }) => h('div', null, cabeza(t('Documentos'), {
-  dibujo: 'documentos', acciones: botonExportar('documentos', (f) => (f === 'pendientes' ? { estado: 'PENDIENTE', periodo: '' } : f === 'revisar' ? { ver: f, periodo: '' } : { tipo: f })),
+  dibujo: 'documentos', acciones: botonExportar('documentos', (f) => (f === 'pendientes' ? { estado: 'PENDIENTE', periodo: '' } : f === 'revisar' ? { ver: f, periodo: '' } : { tipo: f, periodo: '' })),
 }), await listaFiltrada({
   ruta: 'documentos', q, filtros: filtros(), marcador: t('Número, contacto o factura'), nombre: t('Buscar documentos'), mostrar: lista,
 }));

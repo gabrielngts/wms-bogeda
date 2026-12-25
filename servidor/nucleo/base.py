@@ -79,7 +79,7 @@ def bodega_de(usuario, pk, campo="la bodega", normal=True):
 
 def bodega_actual(usuario, datos):
     """A que a tela mandou. Sem ela, a primeira."""
-    if datos.get("bodega"):
+    if datos.get("bodega") not in (None, ""):
         return bodega_de(usuario, datos["bodega"])
     return Bodega.objects.filter(empresa_id=usuario.empresa_id, activa=True, tipo=Bodega.NORMAL).first()
 

@@ -1,7 +1,7 @@
 // Contatos, bodegas e usuários: uma lista, e o mesmo formulário para criar e para editar.
 import { avisar } from '../../base/avisos.js';
 import { h, icono } from '../../base/elementos.js';
-import { cuando, juntar, ROL, varios } from '../../base/formato.js';
+import { cuando, juntar, llano, ROL, varios } from '../../base/formato.js';
 import { formulario } from '../../base/formularios.js';
 import { t } from '../../base/idioma.js';
 import { cabeza } from '../../base/partes.js';
@@ -11,7 +11,7 @@ import { ciclo } from '../../local/ciclo.js';
 import { recargar } from '../../marco/sesion.js';
 
 /** `campos(x)`: os do formulário, com `x` nulo ao criar. `columnas`: as da tabela, como em base/tabla.js. */
-const mantenedor = ({ titulo, dibujo, ruta, uno, cosas, campos, columnas, vive }) => async () => {
+const mantenedor = ({ titulo, dibujo, ruta, uno, cosas, campos, columnas, vive, nuevo = t('Nuevo') }) => async () => {
   const { filas } = await api('GET', ruta);
   const abrir = async (x) => {
     const g = await formulario(x ? x.nombre : uno, campos(x).filter(Boolean), x, (d) => api(x ? 'PATCH' : 'POST', ruta + (x ? '/' + x.id : ''), d));
@@ -21,10 +21,20 @@ const mantenedor = ({ titulo, dibujo, ruta, uno, cosas, campos, columnas, vive }
     recargar();
   };
   const { nodo, fila } = tabla(columnas, (x) => ({ class: vive(x) ? '' : 'anulado', onclick: () => abrir(x) }));
-  nodo.append(...filas.map(fila));
+  const nodos = filas.map(fila), pie = h('div.pie-lista', null, varios(filas.length, ...cosas));
+  nodo.append(...nodos);
+  const busca = filas.length > 10 && h('input', { type: 'search', placeholder: t('Buscar'), 'aria-label': t('Buscar'), oninput: () => {
+    const palabras = llano(busca.value).split(' ');
+    filas.forEach((x, i) => {
+      const suyo = llano(Object.values(x).filter((dato) => typeof dato === 'string').join(' '));
+      nodos[i].hidden = !palabras.every((p) => suyo.includes(p));
+    });
+    pie.textContent = varios(nodos.filter((n) => !n.hidden).length, ...cosas);
+  } });
   return h('div', null,
-    cabeza(titulo, { volver: '#/mas', dibujo, acciones: h('button.principal', { onclick: () => abrir(null) }, icono('mas1'), t('Nuevo')) }),
-    filas.length ? [nodo, h('div.pie-lista', null, varios(filas.length, ...cosas))] : h('p.nota', null, t('Todavía no hay ninguno.')));
+    cabeza(titulo, { volver: '#/mas', dibujo, acciones: h('button.principal', { onclick: () => abrir(null) }, icono('mas1'), nuevo) }),
+    busca && h('div.filtros', null, h('div.buscador', null, icono('buscar'), busca)),
+    filas.length ? [nodo, pie] : h('p.nota', null, t('Todavía no hay ninguno.')));
 };
 
 export const contactos = mantenedor({
@@ -52,7 +62,7 @@ export const contactos = mantenedor({
 });
 
 export const bodegas = mantenedor({
-  titulo: t('Bodegas'), dibujo: 'bodegas', ruta: 'bodegas', uno: t('Bodega nueva'), cosas: ['bodega', 'bodegas'],
+  titulo: t('Bodegas'), dibujo: 'bodegas', ruta: 'bodegas', uno: t('Bodega nueva'), cosas: ['bodega', 'bodegas'], nuevo: t('Bodega nueva'),
   campos: (x) => [
     { k: 'nombre', nombre: t('Nombre'), maximo: 60 }, { k: 'direccion', nombre: t('Dirección') }, { k: 'comuna', nombre: t('Comuna') },
     x?.tipo === 'NORMAL' && { k: 'activa', nombre: t('Activa'), si_no: true, ayuda: t('Solo se puede apagar si no tiene stock.') },

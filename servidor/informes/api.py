@@ -99,7 +99,18 @@ def bajar_informe(request, datos, clave, formato):
     return archivo(informe, r, formato)
 
 
-def archivo(informe, r, formato):
+def pedido_fijo(usuario, clave, crudo):
+    """O que um enlace guarda do relatório que está na tela. Se não se monta, não se guarda."""
+    informe = buscar(usuario, clave)
+    if not isinstance(crudo, dict) or not all(isinstance(x, str) for x in crudo.values()):
+        raise Aviso("Revisa los filtros.")
+    pedido = {k: x for k, x in crudo.items() if k in ("columnas", "orden", "junta", "q", *informe.filtros)}
+    informe = consulta.cambiar(usuario, informe, {k: pedido[k] for k in ("columnas", "orden", "junta") if k in pedido})
+    consulta.montar(usuario, informe, consulta.valores_de(usuario, informe, pedido), v.texto(pedido.get("q"), "la búsqueda", 80))
+    return pedido
+
+
+def archivo(informe, r, formato, maquina=False):
     v.opcion(formato, TIPOS, "Ese formato no existe.")
     if r["total"] > consulta.EN_ARCHIVO:
         raise Aviso(t("Son {n} filas y un archivo lleva hasta {maximo}. Elige un período más corto o una bodega.",
@@ -108,7 +119,7 @@ def archivo(informe, r, formato):
     filas = [[x[0] if isinstance(x, list) else x for x in f] for f in r["filas"]]
     nombre = f"{informe.nombre if informe.mio else t(informe.nombre)} {timezone.localdate():%Y-%m-%d}"
     return descargar(formato, nombre, [titulo(informe, k, c) for k, c in columnas.items()],
-                     [_tipo(k, c, r["valores"]) for k, c in columnas.items()], filas)
+                     [_tipo(k, c, r["valores"]) for k, c in columnas.items()], filas, maquina)
 
 
 # ---------------------------------------------------------------- os próprios
@@ -161,9 +172,11 @@ def cambiar_informe(request, datos, clave):
 
 @mueve
 def borrar_informe(request, datos, clave):
-    buscar(request.user, clave)
-    if clave.isdigit():
-        Guardado.objects.filter(pk=int(clave), usuario=request.user).delete()
+    u = request.user
+    if not (clave.isascii() and clave.isdigit()):
+        buscar(u, clave)
+        raise Aviso("Los informes listos no se cambian. Guárdalo con otro nombre.", 409)
+    mio(u, Guardado.objects.filter(usuario=u), int(clave), "Ese informe").delete()
     return {}
 
 

@@ -184,27 +184,28 @@ def montar(usuario, informe, valores, q=""):
         campo = LIMPIO.format(f"concat_ws(' ', {', '.join(textos)})") if textos else "''"
         busca += f"{' and' if busca else ' where'} position(%(q{i})s in {campo}) > 0"
     return columnas, (f"select r.*, count(*) over () as \"+\"{totales} from ({adentro}) r{busca}"
-                      f" order by {_orden(informe, columnas)} limit %(limite)s"), p
+                      f" order by {_orden(informe, columnas)} limit %(limite)s offset %(salto)s"), p
 
 
 def _orden(informe, columnas):
     k = informe.orden.lstrip("-")
     if k not in columnas:
-        return "1"
+        return "1, r"
     c, sentido = columnas[k], " desc" if informe.orden.startswith("-") else ""
     # Um documento se ordena pelo seu id: «Salida 9» vem antes de «Salida 10».
     campo = f'r."_{k}"' if c.tipo == "documento" else f'lower(r."{k}")' if c.tipo == "texto" else f'r."{k}"'
-    return f"{campo}{sentido} nulls last, 1"
+    return f"{campo}{sentido} nulls last, r"  # linhas iguais no pedido, sempre na mesma ordem: uma página não repete a outra
 
 
-def ejecutar(usuario, informe, pedido, maximo, q=""):
+def ejecutar(usuario, informe, pedido, maximo, q="", salto=0, crudo=False):
+    """`crudo`: os códigos do banco, sem traduzir. É o que serve a outro sistema."""
     valores = valores_de(usuario, informe, pedido)
     columnas, sql, p = montar(usuario, informe, valores, q)
     try:
         with transaction.atomic(), connection.cursor() as c:
             # O banco calcula mal quantas linhas saem das somas e as cruza uma a uma. Com tabelas grandes isso é lento.
             c.execute(f"set local statement_timeout = {SEGUNDOS * 1000}; set local enable_nestloop = off")
-            c.execute(sql, {**p, "limite": maximo})
+            c.execute(sql, {**p, "limite": maximo, "salto": salto})
             nombres, crudas = [x.name for x in c.description], c.fetchall()
             c.execute("set local statement_timeout = 0; set local enable_nestloop = on")
     except OperationalError as e:
@@ -212,7 +213,8 @@ def ejecutar(usuario, informe, pedido, maximo, q=""):
             raise
         raise Aviso("Es demasiado para una sola consulta. Elige un período más corto o una bodega.", 422) from None
     lugar = {n: i for i, n in enumerate(nombres)}
-    sacar = [(lugar[k], lugar.get("_" + k), MUESTRA.get(c.tipo)) for k, c in columnas.items()]
+    sacar = [(lugar[k], lugar.get("_" + k), None if crudo and c.tipo in ("documento", "clave") else MUESTRA.get(c.tipo))
+             for k, c in columnas.items()]
     filas = [[_celda(f[i], j and f[j], mostrar) for i, j, mostrar in sacar] for f in crudas]
     primera = crudas[0] if crudas else None
     return {

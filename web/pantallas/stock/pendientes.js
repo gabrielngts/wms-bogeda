@@ -24,14 +24,14 @@ export async function pendientes() {
     else if (enEspera()) avisar(t('El servidor todavía no lo recibe. Se intenta solo cada pocos segundos.'), true);
   });
   function pintar() {
-    const conteos = [...local.conteos.values()].map((c) => sinSubir(c).length).filter(Boolean);
+    const conteos = [...local.conteos.values()].map((c) => [c.bodega, sinSubir(c).length]).filter(([, n]) => n);
     cuerpo.replaceChildren(...(!local.cola.length && !conteos.length
       ? [vacio(t('Nada pendiente'), red.sinSenal ? t('No hay señal, pero no falta subir nada.') : t('Todo lo de este aparato ya está en el servidor.'))]
       : [
         h('p.nota', null, red.sinSenal ? t('Sin señal. Esto está guardado en este aparato y sube solo cuando vuelva.') : t('Esto está guardado en este aparato y sube solo.')),
         ...local.cola.map(item),
-        ...conteos.map((n) => h('div.papel.pendiente', null, h('b', null, t('Conteo')), h('p', null, varios(n, 'producto contado', 'productos contados')),
-          h('div.botones', null, h('a.boton', { href: '#/conteo' }, t('Ver el conteo'))))),
+        ...conteos.map(([bodega, n]) => h('div.papel.pendiente', null, h('b', null, t('Conteo')), h('p', null, varios(n, 'producto contado', 'productos contados')),
+          h('div.botones', null, h('a.boton', { href: '#/conteo?bodega=' + bodega }, t('Ver el conteo'))))),
         h('button.principal.ancho', { onclick: subir }, t('Subir ahora'))]));
   }
   escuchar(zona, 'local', pintar);

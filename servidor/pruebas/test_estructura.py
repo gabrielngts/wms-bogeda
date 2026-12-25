@@ -10,7 +10,7 @@ SERVIDOR = Path(__file__).resolve().parent.parent
 WEB = SERVIDOR.parent / "web"
 # Cada área só usa as que estão antes dela. Na web, cada pasta.
 ORDEN_WEB = ["base", "local", "lector", "marco", "pantallas"]
-ORDEN = ["nucleo", "stock", "conteo", "catalogo", "importar", "informes", "cuentas", "aparato"]
+ORDEN = ["nucleo", "stock", "conteo", "catalogo", "importar", "informes", "cuentas", "aparato", "integrar"]
 ABIERTAS = {"yo", "entrar", "salir", "crear_cuenta"}
 SOLO_LECTURA = {  # também para quem só consulta
     "ver_productos", "ver_producto", "ver_historial", "ver_codigo", "ver_categorias", "ver_pasillos", "inicio",
@@ -51,6 +51,10 @@ class Estructura(SimpleTestCase):
         abiertas, lectura = set(), set()
         for r in get_resolver().url_patterns[0].url_patterns:
             for f in getattr(r.callback, "metodos", {}).values():
+                # Em /api/v1/ só se entra com chave, e a chave não serve em mais nenhum lugar.
+                self.assertEqual(bool(f.puerta), str(r.pattern).startswith("v1/"), f.__name__)
+                if f.puerta:
+                    continue
                 if f.abierta:
                     abiertas.add(f.__name__)
                 elif not f.roles:

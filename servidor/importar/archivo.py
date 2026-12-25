@@ -4,7 +4,9 @@ import io
 import re
 import unicodedata
 import zipfile
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 
 import openpyxl
 
@@ -12,7 +14,8 @@ from ..nucleo import validar as v
 from ..nucleo.idioma import en_todos, t
 from ..nucleo.validar import Aviso, bonito
 
-MAX_BYTES, MAX_FILAS, MAX_ABIERTO = 5_000_000, 5_000, 80_000_000
+MAX_BYTES, MAX_FILAS, MAX_ABIERTO = 5_000_000, 5_000, 30_000_000
+MIRA = MAX_FILAS + 50  # com folga para o que vem antes dos títulos
 MUCHAS = "Son demasiadas filas. Sepáralo en archivos de 5.000 filas."
 
 
@@ -24,10 +27,14 @@ def leer_archivo(archivo, hoja=None):
         raise Aviso("El archivo es muy grande (máximo 5 MB).")
     crudo = archivo.read()
     if crudo[:4] == b"PK\x03\x04":
-        return _leer_xlsx(crudo, hoja)
-    if crudo[:4] == b"\xd0\xcf\x11\xe0":
+        r = _leer_xlsx(crudo, hoja)
+    elif crudo[:4] == b"\xd0\xcf\x11\xe0":
         raise Aviso("Es un Excel antiguo (.xls). Ábrelo y guárdalo como .xlsx.")
-    return _leer_csv(crudo)
+    else:
+        r = _leer_csv(crudo)
+    if len(r[2]) > MIRA:
+        raise Aviso(MUCHAS)
+    return r
 
 
 def _leer_xlsx(crudo, hoja):
@@ -43,12 +50,7 @@ def _leer_xlsx(crudo, hoja):
         nombre = hoja if hoja in nombres else nombres[0]
         s = libro[nombre]
         s.reset_dimensions()  # alguns sistemas gravam o tamanho errado
-        filas = []
-        for f in s.iter_rows(values_only=True):
-            filas.append(list(f[:60]))
-            if len(filas) > MAX_FILAS + 50:
-                raise Aviso(MUCHAS)
-        return nombres, nombre, filas
+        return nombres, nombre, [list(f[:60]) for f in islice(s.iter_rows(values_only=True), MIRA + 1)]
     except Aviso:
         raise
     except Exception:  # openpyxl levanta de tudo com arquivo estragado
@@ -57,20 +59,19 @@ def _leer_xlsx(crudo, hoja):
 
 def _leer_csv(crudo):
     try:
-        texto = crudo.decode("utf-8-sig")
+        # «Texto Unicode» do Excel vem em UTF-16.
+        texto = crudo.decode("utf-16" if crudo[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     except UnicodeDecodeError:
         texto = crudo.decode("cp1252", "replace")  # o CSV do Excel em espanhol
     if "\x00" in texto:
         raise Aviso("Ese archivo no es una planilla. Usa .xlsx o .csv.")
-    cabeza = "\n".join(texto.splitlines()[:5])
-    separador = max(";,\t", key=cabeza.count)
+    cabeza = "\n".join(texto[:20_000].splitlines()[:5])
+    # O que se copia de uma planilha vem com tabulações, e dentro das células pode haver vírgulas.
+    separador = "\t" if "\t" in cabeza else max(";,", key=cabeza.count)
     try:
-        filas = [f[:60] for f in csv.reader(io.StringIO(texto), delimiter=separador)]
+        return ["CSV"], "CSV", [f[:60] for f in islice(csv.reader(io.StringIO(texto), delimiter=separador), MIRA + 1)]
     except csv.Error:
         raise Aviso("No se pudo leer el archivo. Guárdalo como .xlsx.") from None
-    if len(filas) > MAX_FILAS + 50:
-        raise Aviso(MUCHAS)
-    return ["CSV"], "CSV", filas
 
 
 def titulos(filas):
@@ -81,11 +82,20 @@ def titulos(filas):
     raise Aviso("No encontré los títulos de las columnas. La primera fila debe decir qué es cada una.")
 
 
-def adivinar(campos, nombres):
-    """Que coluna é cada campo, pelo título."""
+def adivinar(campos, nombres, recuerda=None):
+    """Que coluna é cada campo, pelo título. `recuerda`: {campo: título} do que a pessoa escolheu da última vez."""
     libres = {i: _llano(x) for i, x in enumerate(nombres) if hay(x)}
     r = {}
+    recuerda = recuerda if isinstance(recuerda, dict) else {}
+    for campo in [c for c in campos if c in recuerda]:
+        suyo = _llano(recuerda[campo])
+        i = next((i for i, x in libres.items() if x == suyo), None)
+        if i is not None:
+            r[campo] = i
+            del libres[i]
     for campo, (nombre, conocidos) in campos.items():
+        if campo in r:
+            continue
         # Primeiro o nome que a tela mostra. Depois na ordem da lista: «sku» ganha de «cod» se a planilha tem os dois.
         for conocido in [*map(_llano, en_todos(nombre)), *conocidos.split()]:
             i = next((i for i, x in libres.items() if x == conocido), None)
@@ -93,7 +103,9 @@ def adivinar(campos, nombres):
                 r[campo] = i
                 del libres[i]
                 break
-    return r
+    # Por último, o nome do campo na API: quem já a usa pode mandar a mesma tabela num arquivo.
+    por_campo = {_llano(c): c for c in campos if c not in r}
+    return r | {por_campo[x]: i for i, x in libres.items() if x in por_campo}
 
 
 def _llano(x):
@@ -131,7 +143,7 @@ def numero(x):
             n = Decimal(s)
         except InvalidOperation:
             raise Aviso(t("«{x}» no es un número", x=str(x)[:20])) from None
-    if not n.is_finite() or abs(n) > v.TOPE:
+    if not n.is_finite() or not -v.TOPE <= n <= v.TOPE:
         raise Aviso(t("«{x}» no es un número válido", x=str(x)[:20]))
     return n
 
@@ -158,11 +170,42 @@ def codigo(x):
     if isinstance(x, float):
         if x % 1:
             raise Aviso("el código tiene decimales")
-        return str(int(x))
+        x = int(x)
     s = str(x).strip()
     if re.fullmatch(r"\d[.,]?\d*E\+\d+", s, re.I):
         raise Aviso("Excel cortó el código (sale con E+). Cambia la columna a formato número y guarda de nuevo")
     return v.texto(s, "el código", 60)
+
+
+def fecha(x):
+    """31-12-2027, 31/12/27, 2027-12-31, ou a data de uma célula do Excel. Primeiro o dia, como no Chile."""
+    if isinstance(x, datetime):
+        return x.date()
+    if isinstance(x, date) or not hay(x):
+        return x or None
+    s = str(x).strip().split(" ")[0].split("T")[0]
+    for forma in ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y-%m-%d", "%d-%m-%y", "%d/%m/%y"):
+        try:
+            d = datetime.strptime(s, forma).date()
+        except ValueError:
+            continue
+        if 2000 <= d.year <= 2100:
+            return d
+    raise Aviso(t("«{x}» no es una fecha", x=s[:20]))
+
+
+def si_no(x):
+    """Sí, no, ou None se a célula está vazia."""
+    if x is None or isinstance(x, bool):
+        return x
+    s = _llano(como_texto(x))
+    if s in ("si", "s", "sim", "yes", "y", "x", "1", "true", "verdadero"):
+        return True
+    if s in ("no", "n", "nao", "0", "false", "falso"):
+        return False
+    if s:
+        raise Aviso(t("«{x}» no es sí ni no", x=str(x)[:20]))
+    return None
 
 
 def no_negativo(n, nombre):

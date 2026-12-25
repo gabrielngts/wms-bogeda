@@ -38,7 +38,7 @@ def fila(d):
         cantidad = sum(x.hecha for x in lineas) * (-1 if d.tipo == D.SALIDA else 1)
     return {
         **enlace(d), "entrega": d.entrega, "destino": d.destino.nombre if d.destino else None,
-        "fecha": d.fecha, "bodega": d.bodega.nombre, "externo": d.externo, "revisar": d.revisar,
+        "fecha": d.fecha, "bodega": d.bodega.nombre, "bodega_id": d.bodega_id, "externo": d.externo, "revisar": d.revisar,
         "contacto": d.contacto.nombre if d.contacto else None, "quien": d.creado_por.nombre,
         "cantidad": cantidad, "productos": len(lineas),
         "resumen": lineas[0].producto.nombre if len(lineas) == 1 else None,
@@ -55,7 +55,7 @@ def _linea(usuario, x, **mas):
 
 def abierto(usuario, d):
     """O pendente inteiro: o aparelho guarda para preparar sem sinal."""
-    return {**fila(d), "bodega_id": d.bodega_id, "contacto_id": d.contacto_id, "nota": d.nota,
+    return {**fila(d), "contacto_id": d.contacto_id, "nota": d.nota,
             "origen": enlace(d.origen), "se_anula": se_anula(usuario, d),
             "lineas": [_linea(usuario, x, controla_lote=x.producto.controla_lote) for x in d.lineas.all()]}
 

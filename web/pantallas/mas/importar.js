@@ -1,5 +1,5 @@
-// Excel que entra: produtos com estoque inicial, ou as vendas do dia de outro sistema.
-// Nada se grava até a pessoa ver o resumo. Quem lê e confere o arquivo é sempre o servidor.
+// A planilha que entra: produtos, contatos, compras ou vendas. De um arquivo, ou colada do Excel ou do Google Sheets.
+// Nada se grava até a pessoa ver o resumo. Quem lê e confere é sempre o servidor.
 import { intentar } from '../../base/avisos.js';
 import { h, icono } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
@@ -12,16 +12,17 @@ import { ciclo } from '../../local/ciclo.js';
 
 export async function importar() {
   let tipo = 'productos', archivo = null, turno = 0;
-  // O que a pessoa corrigiu do que o servidor entendeu do arquivo. `otra`: são outras vendas, com os mesmos números.
-  const NADA = { hoja: null, columnas: null, otra: null };
+  // O que a pessoa corrigiu do que o servidor entendeu do arquivo. `otra`: são outras, com os mesmos números.
+  const NADA = { hoja: null, columnas: null, otra: null, confirmar: false };
   let dicho = NADA;
   const decir = (cambios) => { dicho = { ...dicho, ...cambios }; leer(); };
 
   // ------------------------------------------------ escolher o arquivo
   const abajo = h('div.pasos'), nombre = h('span', null, t('Elegir archivo')), ejemplo = h('a', { download: '' }, t('Bajar una planilla de ejemplo'));
-  const fecha = h('input', { type: 'date', value: claveEn(0), max: claveEn(0), onchange: () => decir({ otra: null }) });
-  const cajaFecha = h('div', null, campo(t('¿De qué día son las ventas?'), fecha));
-  const input = h('input.oculto', { type: 'file', accept: '.xlsx,.csv,.txt', id: 'archivo', onchange: async () => {
+  const fecha = h('input', { type: 'date', value: claveEn(0), min: claveEn(-29), max: claveEn(0), onchange: () => decir({ otra: null, confirmar: false }) });
+  const papel = elegir([['', t('Lo dice el archivo')], ['proveedor', t('Proveedores')], ['cliente', t('Clientes')]], '', { onchange: () => decir({}) });
+  const cajaFecha = h('div', null, campo(t('¿De qué día son?'), fecha)), cajaPapel = h('div', null, campo(t('¿Quiénes son?'), papel));
+  const input = h('input.oculto', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt', id: 'archivo', onchange: async () => {
     const [f] = input.files;
     input.value = ''; // escolher o mesmo arquivo de novo também conta
     if (!f) return;
@@ -29,22 +30,34 @@ export async function importar() {
     try { archivo = new File([await f.arrayBuffer()], f.name); } catch { archivo = null; }
     if (!archivo) { fallo(t('No se pudo leer el archivo. Ciérralo en Excel y elígelo otra vez.')); return; }
     nombre.textContent = archivo.name;
+    pegado.value = '';
+    decir(NADA);
+  } });
+  const pegado = h('textarea', { rows: 2, placeholder: t('O pega aquí la tabla copiada de Excel'), 'aria-label': t('Tabla pegada'), oninput: () => {
+    if (!pegado.value.includes('\n')) return; // ainda não é uma tabela
+    archivo = new File([pegado.value], 'pegado.txt');
+    nombre.textContent = t('Elegir archivo');
     decir(NADA);
   } });
   function esDe(cual) {
     tipo = cual;
     ejemplo.href = `/api/planilla/${tipo}.xlsx?idioma=${idioma}`;
-    cajaFecha.hidden = tipo !== 'ventas';
+    cajaFecha.hidden = !['ventas', 'compras'].includes(tipo);
+    cajaPapel.hidden = tipo !== 'contactos';
     decir(NADA);
   }
   const trae = (cual, titulo, ayuda) => opcion({ type: 'radio', name: 'tipo', value: cual, checked: cual === tipo, onchange: () => esDe(cual) }, titulo, ayuda);
   const fallo = (texto) => abajo.replaceChildren(h('p.cinta.roja', { role: 'alert' }, texto));
 
   // ------------------------------------------------ ler e mostrar
+  const recuerdo = () => 'columnas-' + tipo;
+  /** Os títulos que a pessoa escolheu da última vez: o próximo arquivo do mesmo sistema já vem entendido. */
+  const recordar = (r) => localStorage.setItem(recuerdo(), JSON.stringify(Object.fromEntries(Object.entries(r.columnas).map(([k, i]) => [k, r.titulos[i]]))));
   const pedir = (grabar = false) => {
     const f = new FormData();
     f.append('archivo', archivo);
-    f.append('datos', JSON.stringify({ tipo, bodega: estado.bodega.id, ...dicho, fecha: tipo === 'ventas' ? fecha.value : '', importar: grabar }));
+    f.append('datos', JSON.stringify({ tipo, bodega: estado.bodega.id, ...dicho, recuerda: JSON.parse(localStorage.getItem(recuerdo()) || '{}'),
+      fecha: cajaFecha.hidden ? '' : fecha.value, papel: cajaPapel.hidden ? '' : papel.value, importar: grabar }));
     return api('POST', 'importar', f);
   };
   async function leer() {
@@ -61,7 +74,7 @@ export async function importar() {
   }
   function pintar(r) {
     const partes = r.faltan.length ? [h('p.cinta.roja', null, t('Falta decir cuál columna es: {faltan}.', { faltan: r.faltan.join(', ') }))]
-      : tipo === 'ventas' ? resumenVentas(r) : resumenProductos(r);
+      : [...RESUMEN[tipo](r), problemas(r), grabar(IMPORTA[tipo](r.correctos), r.correctos)];
     abajo.replaceChildren(...[
       r.hojas.length > 1 && campo(t('Hoja'), elegir(r.hojas.map((x) => [x, x]), r.hoja, { onchange: (ev) => decir({ hoja: ev.target.value, columnas: null }) })),
       h('section', null, h('h2', null, t('Qué es cada columna')), h('div.papel.columnas', null, r.campos.map((c) => columna(r, c)))),
@@ -87,63 +100,90 @@ export async function importar() {
     varios(r.total_problemas, 'fila con problemas. No se importa.', 'filas con problemas. No se importan.'),
     r.problemas.map((p) => h('div.par', null, h('span', null, t('Fila {n}', { n: num(p.fila) })), h('span.rojo', null, p.texto))),
     r.total_problemas > r.problemas.length && h('p.nota', null, t('Se muestran las primeras {n}.', { n: num(r.problemas.length) })));
-  const enlaces = (documentos) => documentos.map((d, i) => [i > 0 && ', ', h('a', { href: '#/documentos/' + d.id }, tituloDoc(d))]);
+  const enlaces = (documentos) => documentos.slice(0, 20).map((d, i) => [i > 0 && ', ', h('a', { href: '#/documentos/' + d.id }, tituloDoc(d))]);
   const grabar = (texto, n) => h('button.principal.ancho', { disabled: !n, onclick: (ev) => intentar(ev.currentTarget, async () => {
     const r = await pedir(true);
-    ciclo();
-    if (r.hecho) listo(r); else pintar(r);
+    ciclo({ contactos: true });
+    if (!r.hecho) { pintar(r); return; }
+    recordar(r);
+    listo(r);
   }) }, texto);
+  const muestra = (r, dato) => r.muestra.length > 0 && seccion(t('Así quedan los primeros'), r.muestra.map((x) => par(x.nombre, dato(x))));
+  const repetidas = (r, titulo, otras) => r.ya_importados > 0 && h('div.cinta', null,
+    h('p', null, h('b', null, titulo), ' ', tn('Están en {documentos}. No se registran otra vez.', { documentos: enlaces(r.documentos_previos) })),
+    !r.correctos && h('button', { onclick: () => decir({ otra: uuid(), confirmar: true }) }, otras));
 
-  const resumenProductos = (r) => [
-    r.muestra.length > 0 && seccion(t('Así quedan los primeros'), r.muestra.map((x) => par(x.nombre,
-      juntar(x.precio !== null && t('precio {precio}', { precio: pesos(x.precio) }),
-        x.costo !== null && t('costo {costo}', { costo: pesos(x.costo) }),
-        x.stock !== null && t('hay {n}', { n: num(x.stock) }))))),
-    seccion(t('Revisión'),
-      par(t('Productos nuevos'), num(r.nuevos)),
-      r.actualizados > 0 && par(t('Ya existen: se actualizan'), num(r.actualizados)),
-      par(t('Entran con stock en {nombre}', { nombre: estado.bodega.nombre }), num(r.con_stock)),
-      nota(r.stock_ignorado, t('{cuantos} movimientos: su stock no se toca. Para corregirlo, haz un conteo.',
-        { cuantos: varios(r.stock_ignorado, 'producto ya tiene', 'productos ya tienen') })),
-      nota(r.costo_ignorado, t('{cuantos} su costo: sale de las compras que registraste.', { cuantos: varios(r.costo_ignorado, 'producto mantiene', 'productos mantienen') }))),
-    problemas(r), grabar(t('Importar {cuantos}', { cuantos: varios(r.correctos, 'producto', 'productos') }), r.correctos)];
-
-  const resumenVentas = (r) => [
-    r.ya_importados > 0 && h('div.cinta', null,
-      h('p', null, h('b', null, t('Estas ventas ya se importaron.')), ' ',
-        tn('Están en {documentos}. No se descuentan otra vez.', { documentos: enlaces(r.documentos_previos) })),
-      !r.correctos && h('button', { onclick: () => decir({ otra: uuid() }) }, t('Son otras ventas, con los mismos números'))),
-    seccion(t('Revisión'), par(t('Ventas por importar'), num(r.correctos)), par(t('Productos distintos'), num(r.productos)),
-      par(t('Unidades que salen'), num(r.unidades)), par(t('Total'), pesos(r.total))),
-    detalles(r.negativos.length, t('{cuantos} bajo cero. Se importan igual y quedan por revisar.', { cuantos: varios(r.negativos.length, 'producto queda', 'productos quedan') }),
-      r.negativos.map((x) => h('p', null, x))),
-    r.contados > 0 && h('div.cinta', null, h('p', null,
-      t('{cuantos} ese mismo día o después. Lo que se vendió antes del conteo ya no estaba cuando se contó: si va en este archivo, se descuenta dos veces.',
-      { cuantos: varios(r.contados, 'producto se contó', 'productos se contaron') }))),
-    problemas(r), grabar(t('Descontar {cuantos}', { cuantos: varios(r.correctos, 'venta', 'ventas') }), r.correctos)];
+  const RESUMEN = {
+    productos: (r) => [
+      muestra(r, (x) => juntar(x.precio !== null && t('precio {precio}', { precio: pesos(x.precio) }),
+        x.costo !== null && t('costo {costo}', { costo: pesos(x.costo) }), x.stock !== null && t('hay {n}', { n: num(x.stock) }))),
+      seccion(t('Revisión'),
+        par(t('Productos nuevos'), num(r.nuevos)),
+        r.actualizados > 0 && par(t('Ya existen: se actualizan'), num(r.actualizados)),
+        par(t('Entran con stock en {nombre}', { nombre: estado.bodega.nombre }), num(r.con_stock)),
+        nota(r.stock_ignorado, t('{cuantos} movimientos: su stock no se toca. Para corregirlo, haz un conteo.',
+          { cuantos: varios(r.stock_ignorado, 'producto ya tiene', 'productos ya tienen') })),
+        nota(r.costo_ignorado, t('{cuantos} su costo: sale de las compras que registraste.', { cuantos: varios(r.costo_ignorado, 'producto mantiene', 'productos mantienen') })))],
+    contactos: (r) => [
+      muestra(r, (x) => x.rut),
+      seccion(t('Revisión'), par(t('Contactos nuevos'), num(r.nuevos)), r.actualizados > 0 && par(t('Ya existen: se actualizan'), num(r.actualizados)))],
+    compras: (r) => [
+      repetidas(r, varios(r.ya_importados, 'factura ya se registró.', 'facturas ya se registraron.'), t('Son otras compras, con los mismos números')),
+      seccion(t('Revisión'), par(t('Compras por registrar'), num(r.compras)), par(t('Productos distintos'), num(r.productos)),
+        par(t('Unidades que entran'), num(r.unidades)), par(t('Total sin IVA'), pesos(r.total)),
+        r.proveedores_nuevos.length > 0 && par(t('Proveedores que se crean'), r.proveedores_nuevos.join(', ')))],
+    ventas: (r) => [
+      repetidas(r, t('Estas ventas ya se importaron.'), t('Son otras ventas, con los mismos números')),
+      r.otras_del_dia.length > 0 && h('div.cinta', null, h('p', null,
+        tn('Ya importaste ventas de este día: {documentos}. Si este archivo es el mismo corregido, deja solo las filas que faltaban.', { documentos: enlaces(r.otras_del_dia) }))),
+      seccion(t('Revisión'), par(t('Ventas por importar'), num(r.correctos)), par(t('Productos distintos'), num(r.productos)),
+        par(t('Unidades que salen'), num(r.unidades)), par(t('Total'), pesos(r.total))),
+      detalles(r.negativos.length, t('{cuantos} bajo cero. Se importan igual y quedan por revisar.', { cuantos: varios(r.negativos.length, 'producto queda', 'productos quedan') }),
+        r.negativos.map((x) => h('p', null, x))),
+      r.contados > 0 && h('div.cinta', null, h('p', null,
+        t('{cuantos} ese mismo día o después. Lo que se vendió antes del conteo ya no estaba cuando se contó: si va en este archivo, se descuenta dos veces.',
+        { cuantos: varios(r.contados, 'producto se contó', 'productos se contaron') })))],
+  };
+  const IMPORTA = {
+    productos: (n) => t('Importar {cuantos}', { cuantos: varios(n, 'producto', 'productos') }),
+    contactos: (n) => t('Importar {cuantos}', { cuantos: varios(n, 'contacto', 'contactos') }),
+    compras: (n) => t('Registrar {cuantos}', { cuantos: varios(n, 'fila de compra', 'filas de compra') }),
+    ventas: (n) => t('Descontar {cuantos}', { cuantos: varios(n, 'venta', 'ventas') }),
+  };
+  /** [o que se fez, endereço onde se vê, nome do botão]. */
+  const HECHO = {
+    productos: (n) => [varios(n, 'producto importado', 'productos importados'), 'productos', t('Ver productos')],
+    contactos: (n) => [varios(n, 'contacto importado', 'contactos importados'), 'mas/contactos', t('Ver contactos')],
+    compras: (n) => [varios(n, 'fila registrada', 'filas registradas'), 'documentos', t('Ver documentos')],
+    ventas: (n) => [varios(n, 'venta descontada', 'ventas descontadas'), 'documentos', t('Ver documentos')],
+  };
 
   function listo(r) {
-    const ventas = tipo === 'ventas';
+    const [hecho, ruta, ver] = HECHO[tipo](r.correctos);
     archivo = null;
+    pegado.value = '';
     nombre.textContent = t('Elegir otro archivo');
     abajo.replaceChildren(...[
-      h('div.hecho', { role: 'status' }, icono('bien'), h('span', null,
-        h('b', null, ventas ? varios(r.correctos, 'venta descontada', 'ventas descontadas') : varios(r.correctos, 'producto importado', 'productos importados')),
+      h('div.hecho', { role: 'status' }, icono('bien'), h('span', null, h('b', null, hecho),
         r.total_problemas > 0 && h('small', null, t('{cuantos} fuera por tener problemas.', { cuantos: varios(r.total_problemas, 'fila quedó', 'filas quedaron') })),
+        // Corrigir e mandar tudo de novo descontaria duas vezes as que já entraram.
+        r.total_problemas > 0 && ['ventas', 'compras'].includes(tipo) && h('small', null, t('Para las que faltan, importa otro archivo solo con esas filas.')),
         r.documentos.length > 0 && h('small', null, enlaces(r.documentos)))),
       problemas(r),
-      h('div.botones', null, h('a.boton', { href: ventas ? '#/documentos' : '#/productos' }, ventas ? t('Ver documentos') : t('Ver productos')))].filter(Boolean));
+      h('div.botones', null, h('a.boton', { href: '#/' + ruta }, ver))].filter(Boolean));
     scrollTo(0, 0);
   }
 
   esDe('productos');
-  return h('div.importar', null, cabeza(t('Importar desde Excel'), { volver: '#/mas', dibujo: 'importar', bajo: t('A la bodega {nombre}', { nombre: estado.bodega.nombre }) }),
+  return h('div.importar', null, cabeza(t('Importar'), { volver: '#/mas', dibujo: 'importar', bajo: t('A la bodega {nombre}', { nombre: estado.bodega.nombre }) }),
     h('div.papel', null,
       h('fieldset', null, h('legend', null, t('¿Qué trae el archivo?')),
         trae('productos', t('Productos y stock inicial'), t('Crea los que faltan y actualiza los que ya existen.')),
+        trae('contactos', t('Proveedores y clientes'), t('Reconoce por RUT o por nombre a los que ya existen.')),
+        trae('compras', t('Compras recibidas'), t('Cada factura queda como una entrada, con su costo y su lote.')),
         trae('ventas', t('Ventas del día'), t('Lo que vendiste con tu otro sistema se descuenta aquí.'))),
-      cajaFecha,
-      input, h('label.boton.ancho', { htmlFor: 'archivo' }, icono('entrada'), nombre),
-      h('p.nota', null, t('Excel (.xlsx) o CSV, hasta 5.000 filas.'), ' ', ejemplo)),
+      cajaFecha, cajaPapel,
+      input, h('label.boton.ancho', { htmlFor: 'archivo' }, icono('entrada'), nombre), pegado,
+      h('p.nota', null, t('Excel (.xlsx), CSV o texto, hasta 5.000 filas.'), ' ', ejemplo)),
     abajo);
 }

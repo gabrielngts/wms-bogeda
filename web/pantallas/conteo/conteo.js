@@ -10,11 +10,16 @@ import { api, enBodega } from '../../base/servidor.js';
 import { categoriasDeAqui, pasillosDeAqui } from '../../local/catalogo.js';
 import { conRespaldo } from '../../local/ciclo.js';
 import { enMano, sinSubir } from '../../local/conteos.js';
+import { enBodegaDe } from '../../marco/moldura.js';
 import { repintar } from '../../marco/navegacion.js';
 import { abrir, conteoAbierto, olvidar } from './abierto.js';
 import { contar } from './contar.js';
 
 export async function conteo({ q }) {
+  // Veio do enlace de um conteo: abre o daquela bodega. O endereço fica limpo, para poder trocar de bodega depois.
+  const suya = Number(q.get('bodega'));
+  if (suya) history.replaceState(history.state, '', '#/conteo');
+  if (suya !== estado.bodega.id && estado.bodegas.some((b) => b.id === suya)) enBodegaDe(suya);
   const c = await conteoAbierto();
   enMano.producto = null;
   if (!c) return empezar();

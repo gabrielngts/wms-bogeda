@@ -73,17 +73,18 @@ def _ya_guardado(empresa, uid, datos):
     doc = D.objects.filter(empresa=empresa, uid=uid).first()
     if not doc:
         return None
-    lineas = {x.producto_id: x for x in doc.lineas.all()}
-    guardado = v.sumar((x.producto_id, x.pedida if datos.get("pendiente") is True else x.hecha)
-                       for x in doc.lineas.all())
+    lineas = list(doc.lineas.all())
+    guardado = v.sumar((x.producto_id, x.pedida if datos.get("pendiente") is True else x.hecha) for x in lineas)
     pedido, igual = [], True
     for x in v.lista(datos.get("lineas"), "productos"):
         pid = v.entero(x.get("producto"), "el producto")
         pedido.append((pid, v.numero(x.get("cantidad", x.get("hecha")), "la cantidad")))
+        # O mesmo produto pode vir em dois lotes, cada um com o seu custo.
+        suyas = [y for y in lineas if y.producto_id == pid and x.get("lote") in (None, "", y.lote)]
         for campo in ("costo", "precio"):
-            if pid in lineas and x.get(campo) not in (None, "") and doc.motivo in ("COMPRA", "VENTA"):
+            if suyas and x.get(campo) not in (None, "") and doc.motivo in ("COMPRA", "VENTA"):
                 if campo == "costo" or doc.creado_por.es_admin:  # o preço de quem não é admin não vale
-                    igual &= v.numero(x[campo], campo, paso=v.DIEZMIL) == getattr(lineas[pid], campo)
+                    igual &= v.numero(x[campo], campo, paso=v.DIEZMIL) in {getattr(y, campo) for y in suyas}
     for campo in ("tipo", "motivo"):
         igual &= datos.get(campo, getattr(doc, campo)) == getattr(doc, campo)
     for campo in ("bodega", "destino"):

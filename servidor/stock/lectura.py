@@ -1,5 +1,6 @@
 """O que a tela mandou vira documento e linhas. Aqui se confere tudo antes de tocar no saldo."""
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from django.utils import timezone
 
@@ -102,8 +103,9 @@ def _pares(empresa_id, datos):
 
 
 def _leer_lineas(usuario, doc, datos):
-    lineas, vistas = [], set()
-    for cruda, p in _pares(doc.empresa_id, datos):
+    lineas, vistas, pares = [], set(), _pares(doc.empresa_id, datos)
+    conocidos = lotes_de(p for _, p in pares) if doc.tipo == D.ENTRADA else {}
+    for cruda, p in pares:
         if not p:
             raise Aviso("Ese producto no existe.", 404)
         if not p.activo and doc.tipo != D.AJUSTE and datos.get("sin_senal") is not True:
@@ -120,10 +122,12 @@ def _leer_lineas(usuario, doc, datos):
             if cruda.get("costo") not in (None, ""):
                 x.costo = v.numero(cruda["costo"], t("el costo de {nombre}", nombre=p.nombre), paso=v.DIEZMIL)
             if doc.estado != D.PENDIENTE:  # numa compra por chegar o lote ainda não se conhece
-                _leer_lote(doc, x, cruda, datos)
+                leer_lote(doc, x, cruda, datos, conocidos)
         elif doc.motivo == "VENTA":
             x.precio = p.precio
-            if usuario.es_admin and cruda.get("precio") not in (None, ""):
+            if isinstance(cruda.get("precio"), Decimal):  # só a importação o manda: a média de várias vendas
+                x.precio = cruda["precio"]
+            elif usuario.es_admin and cruda.get("precio") not in (None, ""):
                 x.precio = v.pesos(cruda["precio"], t("el precio de {nombre}", nombre=p.nombre))
         if doc.estado == D.PENDIENTE:
             x.pedida, x.hecha, x.lote = x.hecha, CERO, ""
@@ -139,8 +143,9 @@ def _leer_lineas(usuario, doc, datos):
 def leer_hechas(doc, era, datos):
     """O que de verdade se entregou ou chegou, comparado com o que se pediu (`era`)."""
     entra, pedidas = doc.tipo == D.ENTRADA, {x.producto_id: x for x in era}
-    lineas, vistas = [], set()
-    for cruda, p in _pares(doc.empresa_id, datos):
+    lineas, vistas, pares = [], set(), _pares(doc.empresa_id, datos)
+    conocidos = lotes_de(p for _, p in pares) if entra else {}
+    for cruda, p in pares:
         pedida = p and pedidas.get(p.pk)
         if not p or not (pedida or p.activo):
             raise Aviso("Ese producto no existe.", 404)
@@ -156,7 +161,7 @@ def leer_hechas(doc, era, datos):
             continue
         if entra and doc.estado == D.PENDIENTE:
             x.lote = v.texto(cruda.get("lote"), "el lote", 40)
-            _leer_lote(doc, x, cruda, datos)
+            leer_lote(doc, x, cruda, datos, conocidos)
         if (p.pk, x.lote) in vistas and doc.estado == D.PENDIENTE:
             raise Aviso(t("{nombre} está dos veces con el mismo lote.", nombre=p.nombre))
         vistas.add((p.pk, x.lote))
@@ -166,7 +171,13 @@ def leer_hechas(doc, era, datos):
     return lineas
 
 
-def _leer_lote(doc, x, cruda, datos):
+def lotes_de(productos):
+    """Os lotes que já se conhecem, numa consulta só: {(produto, lote): vencimento}."""
+    ids = {p.pk for p in productos if p and p.controla_lote}
+    return {(p, lote): vence for p, lote, vence in Saldo.objects.filter(producto__in=ids).values_list("producto_id", "lote", "vencimiento")} if ids else {}
+
+
+def leer_lote(doc, x, cruda, datos, conocidos):
     p = x.producto
     if not p.controla_lote:
         x.lote = ""
@@ -176,10 +187,10 @@ def _leer_lote(doc, x, cruda, datos):
         x.lote = x.lote or f"V{x.vencimiento.isoformat()}"
     if not x.lote:
         raise Aviso(t("Falta el lote o el vencimiento de {nombre}.", nombre=p.nombre))
-    otro = Saldo.objects.filter(producto=p, lote=x.lote).first()
+    otro, suyo = (p.pk, x.lote) in conocidos, conocidos.get((p.pk, x.lote))
     if otro and not x.vencimiento:
-        x.vencimiento = otro.vencimiento  # lote que já se conhece: basta o número
-    if otro and otro.vencimiento != x.vencimiento:
+        x.vencimiento = suyo  # lote que já se conhece: basta o número
+    if otro and suyo != x.vencimiento:
         raise Aviso(t("El lote {lote} de {nombre} ya existe con otro vencimiento.", lote=x.lote, nombre=p.nombre))
     if x.vencimiento and x.vencimiento < timezone.localdate(cuando(datos)):
         # Já chegou vencido: não vai para a prateleira.

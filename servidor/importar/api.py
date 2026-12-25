@@ -1,22 +1,19 @@
-"""Excel que entra: produtos com estoque inicial, ou vendas do dia feitas em outro sistema.
+"""A planilha que entra: produtos, contatos, compras, ou vendas do dia feitas em outro sistema.
 
 Nada é gravado até a pessoa ver o resumo e confirmar. O arquivo é lido de novo a cada passo,
 e o que se grava é sempre o que o servidor acabou de conferir, nunca o que a tela mandou de volta.
 """
-from django.db import transaction
 from django.http import Http404
 from django.urls import path
 
 from ..nucleo import validar as v
-from ..nucleo.base import anotar, bodega_de, turno
+from ..nucleo.base import bodega_de
 from ..nucleo.http import admin, ruta
 from ..nucleo.idioma import t, usar_el_de
 from ..nucleo.planilla import descargar
 from ..nucleo.validar import Aviso
-from . import archivo, productos, ventas
-
-# Cada tipo traz TITULO, CAMPOS, OBLIGATORIOS, EJEMPLO e leer(). Um tipo novo é um arquivo novo.
-TIPOS = {"productos": productos, "ventas": ventas}
+from . import archivo
+from .tipos import TIPOS, pasar
 
 
 @admin
@@ -29,7 +26,7 @@ def importar(request, datos):
     titulos = [str(x).strip()[:60] if archivo.hay(x) else "" for x in filas[inicio]]
     columnas = datos.get("columnas")
     if columnas is None:
-        columnas = archivo.adivinar(campos, titulos)
+        columnas = archivo.adivinar(campos, titulos, datos.get("recuerda"))
     if not isinstance(columnas, dict):
         raise Aviso("Revisa las columnas.")
     columnas = {k: v.entero(i, "las columnas") for k, i in columnas.items() if k in campos and i not in (None, "")}
@@ -49,14 +46,7 @@ def importar(request, datos):
     van = [(n, f) for n, f in van if any(archivo.hay(x) for x in f.values())]
     if len(van) > archivo.MAX_FILAS:
         raise Aviso(archivo.MUCHAS)
-    with transaction.atomic():
-        r = {**base, **TIPOS[tipo].leer(turno(usuario), usuario, bodega, van, datos, datos.get("importar") is True)}
-        r["problemas"].sort(key=lambda p: p["fila"])
-        r["total_problemas"], r["problemas"] = len(r["problemas"]), r["problemas"][:200]
-        if r["hecho"]:
-            anotar(usuario, "importar", usuario.empresa,
-                   despues={"tipo": tipo, **{k: r.get(k) for k in ("correctos", "total_problemas", "documentos")}})
-    return r
+    return {**base, **pasar(usuario, tipo, bodega, van, datos, datos.get("importar") is True)}
 
 
 def planilla(request, tipo):

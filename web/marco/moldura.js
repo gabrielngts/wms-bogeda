@@ -20,10 +20,11 @@ import { copiarDatos, pie } from './pie.js';
 // ------------------------------------------------------------ sinal e fila
 
 // Sempre à vista. Sem nada a dizer, não aparece.
-const chip = h('a.senal', { href: '#/pendientes', hidden: true });
+const chip = h('a.senal', { hidden: true });
 export function pintarChip() {
   const n = porSubir(), malos = rechazados().length;
   chip.hidden = !red.sinSenal && !n;
+  if (mueve()) chip.href = '#/pendientes'; else chip.removeAttribute('href'); // quem só consulta não tem nada por subir
   chip.classList.toggle('roja', malos > 0);
   chip.textContent = malos ? varios(malos, 'problema', 'problemas') : juntar(red.sinSenal && t('sin señal'), n > 0 && t('{n} por subir', { n: num(n) }));
 }

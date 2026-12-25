@@ -1,5 +1,5 @@
 // O rodapé: que versão roda, em que instalação e em que sessão. É o que o suporte pede, e nada disso dá acesso.
-import { avisar } from '../base/avisos.js';
+import { copiar } from '../base/avisos.js';
 import { h, icono } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
 import { corta, cuando, juntar } from '../base/formato.js';
@@ -25,12 +25,7 @@ export async function copiarDatos() {
     [t('Último dato'), local.hora ? cuando(local.hora) : t('ninguno')], [t('Por subir'), String(local.cola.length)],
     [t('Pantalla'), `${innerWidth} x ${innerHeight}`], [t('Navegador'), navigator.userAgent],
   ].filter(([, v]) => v).map(([n, v]) => `${n}: ${v}`).join('\n');
-  try {
-    await navigator.clipboard.writeText(texto);
-    avisar(t('Datos copiados. Pégalos en el mensaje al soporte.'));
-  } catch {
-    avisar(t('Este navegador no deja copiar. Dicta los códigos.'), true);
-  }
+  await copiar(texto, t('Datos copiados. Pégalos en el mensaje al soporte.'));
 }
 
 export const pie = () => h('footer.sello', null,

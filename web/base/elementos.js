@@ -39,6 +39,7 @@ const TRAZOS = {
   importar: 'M6 3h8l5 5v13H6zM12.5 9.5v7M9 13.5l3.5 3.5 3.5-3.5',
   bodegas: 'M3 21V9.5L12 4l9 5.5V21M7.5 21v-8h9v8M7.5 17h9',
   usuarios: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.8-5 6.5-5s6.5 1.4 6.5 5M16.5 4.4a3.5 3.5 0 0 1 0 6.3M18.5 15.4c2 .7 3 2.2 3 4.6',
+  integrar: 'M9 4v5M15 4v5M6 9h12v3a6 6 0 0 1-12 0zM12 18v3',
   informes: 'M4 20.5h16M7 17v-6M12 17V5M17 17V9',
   columnas: 'M4 5h16v14H4zM9.5 5v14M14.5 5v14',
   filtro: 'M4 5h16l-6 7.5V19l-4-2v-4.5z',

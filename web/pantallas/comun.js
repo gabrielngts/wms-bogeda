@@ -1,4 +1,5 @@
 // O que mais de uma seção usa.
+import { copiar, dialogo } from '../base/avisos.js';
 import { h, icono } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
 import { conSigno, cuando, dia, diaSolo, enFrase, hora, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
@@ -24,6 +25,17 @@ export const botonExportar = (informe, filtros) => h('a.boton', { href: '#/infor
   if (q.get('q')) p.set('q', q.get('q'));
   ev.currentTarget.href = `#/informes/${informe}?${p}`;
 } }, icono('importar'), t('Exportar'));
+
+// ------------------------------------------------------------ chaves para outro sistema
+
+export const duraciones = () => [['30', t('30 días')], ['90', t('90 días')], ['365', t('1 año')], ['', t('Hasta que la revoque')]];
+
+/** Uma chave recém-criada. `cosas`: [[o que é, texto que se copia]]. */
+export const mostrarUnaVez = (titulo, cosas) => dialogo(titulo, (cerrar) => [
+  h('p.cinta', null, t('Cópialo ahora: no se vuelve a mostrar. Quien lo tenga entra con tu permiso.')),
+  cosas.map(([que, texto]) => h('div.copiable', null, h('b', null, que), h('code', null, texto),
+    h('button', { onclick: () => copiar(texto) }, icono('copiar'), t('Copiar')))),
+  h('div.botones', null, h('button.principal', { onclick: () => cerrar(true) }, t('Listo')))]);
 
 /**
  * O produto que vem no endereço (?agregar=12&factor=6), como ao voltar de criá-lo. Devolve [produto, fator] ou nada.
@@ -73,7 +85,7 @@ export const tablaDocs = ({ porDia = false, corta = false } = {}) => tabla([
   [t('Registró'), (d) => (d.pendiente ? '' : d.quien)],
   ...(corta ? [] : [[t('Estado'), estadoDe, 'situacion']]),
   [t('Cantidad'), cantidadDe, 'fin'],
-], (d) => ({ href: d.tipo === 'CONTEO' && d.estado === 'PENDIENTE' ? '#/conteo' : '#/documentos/' + d.id, class: d.estado === 'ANULADO' ? 'anulado' : '' }));
+], (d) => ({ href: d.tipo === 'CONTEO' && d.estado === 'PENDIENTE' ? '#/conteo?bodega=' + d.bodega_id : '#/documentos/' + d.id, class: d.estado === 'ANULADO' ? 'anulado' : '' }));
 
 // ------------------------------------------------------------ fornecedor ou cliente
 

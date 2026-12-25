@@ -61,7 +61,7 @@ def leer(empresa, usuario, bodega, filas, datos, grabar):
                       "costo": c.get("costo"), "stock": c.get("stock")} for _, p, c in buenas[:3]]}
     if not grabar or not buenas:
         return r
-    r["documentos"] = _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo)
+    r["documentos"] = _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo, datos.get("nota"))
     if len(buenas) > 100:
         refrescar_estadisticas()
     r["hecho"] = True
@@ -121,7 +121,7 @@ def _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos):
     return p, c
 
 
-def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo):
+def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo, nota):
     usados = set(Producto.objects.filter(empresa=empresa).values_list("sku", flat=True))
     usados |= {c["sku"] for _, _, c in buenas if c["sku"]}
     cuenta = len(usados)
@@ -166,7 +166,7 @@ def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia
     # Só entra estoque inicial em quem nunca teve movimento: importar de novo não dobra nada.
     lineas = [{"producto": p.pk, "cantidad": str(c["stock"]), "costo": str(c["costo"]) if "costo" in c else None}
               for _, p, c in buenas if c.get("stock") and p.pk not in con_historia]
-    return documentos(usuario, bodega, "ENTRADA", "SALDO_INICIAL", lineas, uuid.uuid4())
+    return documentos(usuario, bodega, "ENTRADA", "SALDO_INICIAL", lineas, uuid.uuid4(), nota)
 
 
 def _grabar_lugares(bodega, buenas):

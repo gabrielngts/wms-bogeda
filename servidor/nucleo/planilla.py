@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
@@ -21,8 +22,8 @@ FORMATOS = {"numero": "#,##0.###", "plata": "#,##0", "costo": "#,##0.##", "por_c
 ANCHOS = {"texto": 28, "momento": 17, "fecha": 12, "documento": 16, "clave": 22}
 
 
-def descargar(formato, nombre, titulos, tipos, filas):
-    crudo = xlsx(nombre, titulos, tipos, filas) if formato == "xlsx" else plano(titulos, tipos, filas, formato)
+def descargar(formato, nombre, titulos, tipos, filas, maquina=False):
+    crudo = xlsx(nombre, titulos, tipos, filas) if formato == "xlsx" else plano(titulos, tipos, filas, formato, maquina)
     r = HttpResponse(crudo, content_type=TIPOS[formato])
     r["Content-Disposition"] = content_disposition_header(True, f"{nombre}.{formato}")
     r["Cache-Control"] = "no-store"
@@ -46,6 +47,8 @@ def xlsx(hoja, titulos, tipos, filas):
 
 
 def _celda(hoja, x, formato=None, negrita=False):
+    if isinstance(x, str):
+        x = ILLEGAL_CHARACTERS_RE.sub("", x)  # um caractere de controle impede de abrir o arquivo
     c = WriteOnlyCell(hoja, x)
     if isinstance(x, str):
         c.data_type = "s"  # um nome que começa com «=» é um nome, não uma fórmula
@@ -64,19 +67,24 @@ def _valor(x):
     return x
 
 
-def plano(titulos, tipos, filas, formato):
-    """O CSV que o Excel do Chile abre com dois cliques, ou texto separado por tabulações."""
+def plano(titulos, tipos, filas, formato, maquina=False):
+    """O CSV que o Excel do Chile abre com dois cliques, ou texto separado por tabulações.
+
+    `maquina`: quem lê é outro programa. Vírgula entre colunas, ponto decimal e datas 2026-12-31.
+    """
     fuera = io.StringIO()
-    w = csv.writer(fuera, delimiter=";" if formato == "csv" else "\t", lineterminator="\r\n")
+    w = csv.writer(fuera, delimiter="," if maquina else ";" if formato == "csv" else "\t", lineterminator="\r\n")
     w.writerow(titulos)
-    w.writerows([_texto(x, tipo) for x, tipo in zip(f, tipos)] for f in filas)
-    return "\ufeff" + fuera.getvalue()
+    w.writerows([_texto(x, tipo, maquina) for x, tipo in zip(f, tipos)] for f in filas)
+    return ("" if maquina else "\ufeff") + fuera.getvalue()
 
 
-def _texto(x, tipo):
+def _texto(x, tipo, maquina):
     x = _valor(x)
     if x is None:
         return ""
+    if maquina and isinstance(x, date):  # também um datetime
+        return x.isoformat(sep=" ", timespec="minutes") if isinstance(x, datetime) else x.isoformat()
     if isinstance(x, datetime):
         return x.strftime("%d-%m-%Y %H:%M")
     if isinstance(x, date):
@@ -85,4 +93,5 @@ def _texto(x, tipo):
         # Num CSV não há como dizer que é texto: o apóstrofo impede que o Excel o execute.
         x = " ".join(x.split())
         return "'" + x if x[:1] in ("=", "+", "-", "@") else x
-    return f"{x:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+    x = f"{x:.4f}".rstrip("0").rstrip(".")
+    return x if maquina else x.replace(".", ",")

@@ -108,6 +108,14 @@ class Importar(Base, TestCase):
             self.manda(a, "ventas", importar=True, otra=otra)
         self.assertEqual(self.saldo(), 84)
 
+    def test_avisa_si_ya_se_importaron_ventas_ese_dia(self):
+        self.entra(100)
+        self.sale(1)  # registrada à mão: não conta
+        self.assertEqual(self.manda(self.ventas(["ACE", 6, 1990], ["NUE", 1, 10]), "ventas", importar=True)["otras_del_dia"], [])
+        self.producto("NUE", "Nuevo")
+        r = self.manda(self.ventas(["ACE", 6, 1990], ["NUE", 2, 10]), "ventas")
+        self.assertEqual(([d["numero"] for d in r["otras_del_dia"]], r["ya_importados"]), ([2], 0))
+
     def test_ventas_anuladas_se_pueden_volver_a_importar(self):
         self.entra(100)
         a = self.ventas(["ACE", 6, 1990])

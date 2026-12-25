@@ -42,7 +42,7 @@ export function entrar(listo, alta = 'cerrada') {
     const email = correo(), clave = texto({ type: 'password', autocomplete: 'current-password', maxLength: 200 });
     mostrar([campo(t('Correo'), email), campoClave(clave)], t('Entrar'),
       () => api('POST', 'entrar', { email: email.value, clave: clave.value }),
-      [h('p.nota.olvido', null, t('¿Olvidaste tu clave? El administrador de tu negocio te da otra en Más, Usuarios.')),
+      [h('p.nota.olvido', null, t('¿Olvidaste tu clave? El administrador de tu negocio te da otra en Usuarios.')),
         alta !== 'cerrada' && h('button.quieto.ancho', { onclick: cuenta }, t('Crear una cuenta'))]);
   }
   function cuenta() {

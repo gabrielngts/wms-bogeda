@@ -17,7 +17,8 @@ export const grupos = () => [
   { nombre: t('Administración'), enlaces: [
     mueve() && ['mas/contactos', 'contactos', t('Proveedores y clientes'), t('A quién le compras y a quién le vendes')],
     ...(esAdmin() ? [
-      ['mas/importar', 'importar', t('Importar'), t('Productos con su stock, o las ventas del día')],
+      ['mas/importar', 'importar', t('Importar'), t('Productos, contactos, compras o ventas, desde Excel')],
+      ['mas/integraciones', 'integrar', t('Integraciones'), t('Conectar otro sistema, Excel o Google Sheets')],
       ['mas/bodegas', 'bodegas', t('Bodegas'), t('Los lugares donde guardas productos')],
       ['mas/usuarios', 'usuarios', t('Usuarios'), t('Quién entra y qué puede hacer')],
       ['mas/empresa', 'empresa', t('Empresa y opciones'), t('Datos, pedidos, vencimientos, ajustes y bloqueo')]] : [])] },

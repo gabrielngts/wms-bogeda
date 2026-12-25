@@ -42,7 +42,7 @@ class Command(BaseCommand):
     def handle(self, **_):
         azar = random.Random(7)
         ahora = timezone.now()
-        marca = secrets.token_hex(2)
+        marca = secrets.token_hex(4)
         clave = secrets.token_urlsafe(9)
         e = Empresa.objects.create(nombre="Ferretería Ana", usa_pedidos=True, usa_lotes=True)
         ana = Usuario(empresa=e, nombre="Ana", email=f"ana-{marca}@demo.cl", rol="ADMIN")

@@ -11,6 +11,14 @@ export function avisar(texto, malo = false) {
   if (caja.showPopover) { if (caja.matches(':popover-open')) caja.hidePopover(); caja.showPopover(); }
   setTimeout(() => el.remove(), malo ? 7000 : 3500);
 }
+export async function copiar(texto, dicho = t('Copiado.')) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    avisar(dicho);
+  } catch {
+    avisar(t('Este navegador no deja copiar. Márcalo y cópialo a mano.'), true);
+  }
+}
 /** O erro na tela. Sessão terminada já se avisa em outro lugar. */
 export function avisarFalla(e) {
   if (esperada(e).estado !== 401) avisar(e.message, true);

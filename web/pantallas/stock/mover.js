@@ -46,7 +46,8 @@ export async function mover({ arg: tipo, q }) {
     const { reglas } = m;
     poner('externo', reglas.externo, { maxLength: 40, inputMode: 'numeric' });
     poner('nota', reglas.nota, { maxLength: 300 });
-    if (m.deDanados) m.b.de ||= estado.bodega.id;
+    // Uma lista a medias pode ter ficado com a bodega que estava escolhida antes.
+    if (m.deDanados && ![estado.bodega.id, estado.danados.id].includes(Number(m.b.de))) m.b.de = estado.bodega.id;
     caja.lugar.replaceChildren(...(m.deDanados ? [campo(t('Sale de'), lugar('de', [estado.bodega, estado.danados]))] : []));
     lista.classList.toggle('sin-precio', !entra && !m.esVenta);
     btnPendiente.hidden = !m.deja;

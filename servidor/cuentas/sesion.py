@@ -1,30 +1,26 @@
 """Entrar, sair, criar a conta, PIN e senha própria."""
-import hashlib
 import hmac
-import ipaddress
 import secrets
 import time
-from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
-from django.db.models import Count
 from django.middleware.csrf import get_token
 from django.urls import path
-from django.utils import timezone
 
 from ..conteo.api import abiertos
 from ..models import Bodega, Empresa, Intento, Registro, Usuario
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, ver
+from ..nucleo.freno import fallar, frenar, origen, resumen
 from ..nucleo.http import comprobar, ruta, solo, todos
 from ..nucleo.idioma import IDIOMAS, t
 from ..nucleo.validar import Aviso
 from ..nucleo.version import instalacion, programa
 
-FALLOS, ESPERA = 5, timedelta(minutes=15)
+FALLOS = 5  # em 15 minutos
 
 
 def quien(u):
@@ -69,31 +65,11 @@ def yo(request, datos):
 # ---------------------------------------------------------------- entrar
 
 
-def _origen(request):
-    """De onde vem o pedido. Em produção só o Caddy chega aqui, e é ele quem escreve o último endereço."""
-    texto = request.META.get("REMOTE_ADDR", "")
-    if not settings.DEBUG:
-        texto = request.headers.get("X-Forwarded-For", texto).rsplit(",", 1)[-1].strip()
-    try:
-        ip = ipaddress.ip_address(texto)
-    except ValueError:
-        return ""
-    # Em IPv6 cada casa recebe um bloco inteiro: conta o bloco, não o endereço.
-    return str(ip if ip.version == 4 else ipaddress.ip_network((ip, 64), strict=False))
-
-
 def _topes(request, email):
-    """Erros que se aceitam em 15 minutos. O primeiro limite é por correio e lugar: quem erra
-    de propósito se tranca sozinho, não tranca o dono da conta. Conta e correio que não existe dão igual."""
-    ip = _origen(request)
-    resumen = lambda x: hashlib.sha256(x.encode()).hexdigest()  # noqa: E731
+    """O primeiro limite é por correio e lugar: quem erra de propósito se tranca sozinho, não tranca
+    o dono da conta. Conta e correio que não existe dão igual."""
+    ip = origen(request)
     return {resumen(f"{email} {ip}"): FALLOS, resumen(ip): 50, resumen(email): 100}
-
-
-def _demasiados(topes):
-    van = dict(Intento.objects.filter(llave__in=topes, fecha__gt=timezone.now() - ESPERA)
-               .values_list("llave").annotate(Count("id")))
-    return any(van.get(k, 0) >= tope for k, tope in topes.items())
 
 
 def _abrir(request, usuario):
@@ -110,12 +86,10 @@ def entrar(request, datos):
     if not isinstance(clave, str) or not clave or len(clave) > 200:
         raise Aviso("Falta la clave.")
     topes = _topes(request, email)
-    if _demasiados(topes):
-        raise Aviso("Demasiados intentos. Espera 15 minutos.", 429)
+    frenar(topes)
     usuario = authenticate(request, username=email, password=clave)
     if not usuario:
-        Intento.objects.filter(fecha__lt=timezone.now() - ESPERA).delete()
-        Intento.objects.bulk_create(Intento(llave=k) for k in topes)
+        fallar(topes)
         conocido = Usuario.objects.filter(email=email).first()
         if conocido:
             Registro.objects.create(empresa_id=conocido.empresa_id, accion="ingreso_fallido",

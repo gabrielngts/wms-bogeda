@@ -10,7 +10,8 @@ Cada área declara seus endereços assim:
 import json
 import time
 
-from django.db import IntegrityError
+from django.core.exceptions import RequestDataTooBig
+from django.db import DataError, IntegrityError
 from django.http import HttpResponse, JsonResponse
 
 from ..models import Usuario
@@ -28,11 +29,14 @@ def responder(datos, estado=200):
     return r
 
 
-def solo(*roles, abierta=False, sin_bloqueo=False, callado=False):
-    """Quem pode chamar. `callado`: o aparelho pede sozinho, então não conta como atividade da pessoa."""
+def solo(*roles, abierta=False, sin_bloqueo=False, callado=False, puerta=None):
+    """Quem pode chamar. `callado`: o aparelho pede sozinho, então não conta como atividade da pessoa.
+
+    `puerta`: entra-se por ela, não pela sessão do navegador. Diz quem é, ou recusa.
+    """
 
     def marca(f):
-        f.roles, f.abierta, f.sin_bloqueo, f.callado = roles, abierta, sin_bloqueo, callado
+        f.roles, f.abierta, f.sin_bloqueo, f.callado, f.puerta = roles, abierta, sin_bloqueo, callado, puerta
         return f
 
     return marca
@@ -55,13 +59,17 @@ def ruta(**metodos):
         if not f:
             return responder({"error": t("Método no permitido.")}, 405)
         try:
-            if not f.abierta:
+            if f.puerta:
+                f.puerta(request, kw.pop("llave", None))
+            elif not f.abierta:
                 comprobar(request, f.sin_bloqueo, f.callado)
                 if f.roles and request.user.rol not in f.roles:
                     raise Aviso("No tienes permiso para hacer esto.", 403)
             r = f(request, request.GET if request.method == "GET" else _cuerpo(request), **kw)
         except Aviso as a:
             return responder({"error": a.texto, "codigo": a.codigo, **a.datos}, a.estado)
+        except DataError:  # um valor que o banco não aceita
+            return responder({"error": t("No se entendió el pedido."), "codigo": ""}, 400)
         except IntegrityError:
             # Dois pedidos iguais no mesmo instante: o banco segurou o segundo.
             return responder({"error": t("Alguien guardó lo mismo recién. Recarga y revisa."), "codigo": "choque"}, 409)
@@ -70,6 +78,8 @@ def ruta(**metodos):
         return responder(*r) if isinstance(r, tuple) else responder(r)
 
     vista.metodos = metodos
+    # Quem vem com chave não traz a cookie, e é da cookie que essa defesa cuida.
+    vista.csrf_exempt = all(f.puerta for f in metodos.values())
     return vista
 
 
@@ -81,8 +91,13 @@ def _cuerpo(request):
             datos = json.loads(request.POST.get("datos") or "{}")
         else:
             datos = json.loads(request.body or b"{}")
-        json.dumps(datos, ensure_ascii=False).encode()  # metade de emoji não é texto válido
-    except ValueError:
+        texto = json.dumps(datos, ensure_ascii=False)
+        texto.encode()  # metade de emoji não é texto válido
+        if "\\u0000" in texto:  # o banco não guarda o byte nulo
+            datos = None
+    except RequestDataTooBig:
+        raise Aviso("Es demasiado de una vez. Sepáralo en partes.", 413) from None
+    except (ValueError, RecursionError):
         datos = None
     if not isinstance(datos, dict):
         raise Aviso("No se entendió el pedido.")

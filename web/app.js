@@ -17,6 +17,7 @@ import { informe } from './pantallas/informes/informe.js';
 import { informes } from './pantallas/informes/informes.js';
 import { empresa } from './pantallas/mas/empresa.js';
 import { importar } from './pantallas/mas/importar.js';
+import { integraciones } from './pantallas/mas/integraciones.js';
 import { bodegas, contactos, usuarios } from './pantallas/mas/mantenedores.js';
 import { mas } from './pantallas/mas/mas.js';
 import { ajuste } from './pantallas/productos/ajuste.js';
@@ -51,6 +52,7 @@ navegar([
   [/^mas$/, mas, 'mas'],
   [/^mas\/contactos$/, contactos, 'contactos', mueve],
   [/^mas\/importar$/, importar, 'importar', esAdmin],
+  [/^mas\/integraciones$/, integraciones, 'integrar', esAdmin],
   [/^mas\/empresa$/, empresa, 'empresa', esAdmin],
   [/^mas\/bodegas$/, bodegas, 'bodegas', esAdmin],
   [/^mas\/usuarios$/, usuarios, 'usuarios', esAdmin],

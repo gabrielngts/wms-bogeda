@@ -74,6 +74,14 @@ class Motor(Base, TestCase):
         b = self.entra(10, uid=uid)
         self.assertEqual((a.pk, self.saldo()), (b.pk, 10))
 
+    def test_mismo_uid_con_dos_lotes_de_distinto_costo(self):
+        y, uid = self.producto("YOG", "Yogur", controla_lote=True), uuid.uuid4()
+        lineas = [{"producto": y.pk, "cantidad": 5, "costo": c, "lote": n, "vencimiento": str(timezone.localdate() + timedelta(30))}
+                  for n, c in (("A", 100), ("B", 120))]
+        datos = {"uid": str(uid), "tipo": "ENTRADA", "motivo": "COMPRA", "bodega": self.central.pk, "lineas": lineas}
+        a, b = motor.registrar(self.admin, datos), motor.registrar(self.admin, datos)
+        self.assertEqual((a[0].pk, a[1], b[1], self.saldo(y)), (b[0].pk, True, False, 10))
+
     def test_mismo_uid_con_otra_lista_avisa(self):
         uid = uuid.uuid4()
         self.entra(10, 1000, uid=uid)

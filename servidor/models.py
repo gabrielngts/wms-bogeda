@@ -1,4 +1,4 @@
-"""As 15 tabelas. Saldo e movimento só são escritos em stock/libro.py."""
+"""As 16 tabelas. Saldo e movimento só são escritos em stock/libro.py."""
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models import F, Q
@@ -285,7 +285,7 @@ class Linea(models.Model):
     contado_en = models.DateTimeField(null=True, blank=True)
     contado_por = ref(Usuario, null=True, blank=True)
     costo = _costo(default=0)
-    precio = models.PositiveBigIntegerField(default=0)
+    precio = _costo(default=0)  # com IVA. Tem decimais quando é a média de várias vendas importadas
 
     class Meta:
         db_table = "linea"
@@ -358,6 +358,48 @@ class Informe(models.Model):
     class Meta:
         db_table = "informe"
         constraints = [models.UniqueConstraint(fields=["usuario", "nombre"], name="informe_nombre")]
+
+
+class Llave(models.Model):
+    """Com o que outro sistema entra. O texto da chave não se guarda: só o resumo."""
+
+    LEER, ENVIAR, ENLACE = "LEER", "ENVIAR", "ENLACE"
+
+    empresa = ref(Empresa)
+    usuario = ref(Usuario)  # quem a criou, e em nome de quem age
+    nombre = models.TextField()
+    prefijo = models.CharField(max_length=8)
+    resumen = models.CharField(max_length=64, unique=True)
+    permiso = models.CharField(max_length=6)
+    informe = models.TextField(blank=True, default="")  # só no enlace: qual relatório mostra
+    pedido = models.JSONField(default=dict)  # e com que filtros
+    vence = models.DateField(null=True, blank=True)
+    activa = models.BooleanField(default=True)
+    creada = models.DateTimeField(auto_now_add=True)
+    usada = models.DateTimeField(null=True, blank=True)
+    ip = models.TextField(blank=True, default="")
+    minuto = models.DateTimeField(null=True, blank=True)
+    van = models.PositiveIntegerField(default=0)  # pedidos nesse minuto
+
+    class Meta:
+        db_table = "llave"
+        constraints = [models.CheckConstraint(condition=Q(permiso__in=["LEER", "ENVIAR", "ENLACE"]), name="llave_permiso")]
+
+
+class Envio(models.Model):
+    """O que outro sistema mandou gravar. O mesmo uid de novo recebe a mesma resposta."""
+
+    empresa = ref(Empresa)
+    llave = ref(Llave)
+    uid = models.UUIDField()
+    tipo = models.TextField()
+    huella = models.CharField(max_length=64)
+    respuesta = models.JSONField()
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "envio"
+        constraints = [models.UniqueConstraint(fields=["empresa", "uid"], name="envio_uid")]
 
 
 class Intento(models.Model):
