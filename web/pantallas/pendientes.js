@@ -12,6 +12,7 @@ export async function pendientes() {
     const btn = h('button.principal.ancho', { type: 'button', onclick: () => intentar(btn, async () => {
       await ciclo();
       if (red.sinSenal) avisar('Todavía no hay señal.', true);
+      else if (local.cola.some((x) => x.estado === 'espera')) avisar('El servidor todavía no lo recibe. Se intenta solo cada pocos segundos.', true);
     }) }, 'Subir ahora');
     if (!local.cola.length && !conteos.length) {
       cuerpo.replaceChildren(vacio('Nada pendiente', red.sinSenal ? 'No hay señal, pero no falta subir nada.' : 'Todo lo de este aparato ya está en el servidor.'));

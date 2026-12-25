@@ -295,7 +295,7 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
 .candado .cuerpo { padding-top: 24px; display: grid; gap: 14px; text-align: center; }
 .candado::backdrop { background: var(--fondo); }
 .pin { text-align: center; font-size: 1.6rem; letter-spacing: .3em; }
-#avisos { position: fixed; inset: auto 14px calc(var(--pie) + 16px + env(safe-area-inset-bottom)); z-index: 20; display: grid; justify-items: center; pointer-events: none; }
+#avisos { margin: 0; border: 0; padding: 0; width: auto; height: auto; overflow: visible; background: none; position: fixed; inset: auto 14px calc(var(--pie) + 16px + env(safe-area-inset-bottom)); z-index: 20; display: grid; justify-items: center; pointer-events: none; }
 .aviso { display: flex; gap: 10px; align-items: center; background: #14191f; color: #fff; border: 1px solid #55626e; border-radius: var(--radio); padding: 12px 16px; font-weight: 600; max-width: 480px; }
 .aviso .icono { color: #5fce9b; }
 .aviso.malo { background: #7c240a; border-color: #ff9b78; }
@@ -327,6 +327,12 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
 .reparto .par { padding: 2px 0; }
 .mover > .acciones { display: flex; justify-content: space-between; gap: 10px; }
 .pie .botones { flex-wrap: wrap; }
+/* Resposta que demora: o botão diz o que está fazendo, sem mudar de tamanho. */
+button[data-espera] { position: relative; color: transparent; opacity: 1; }
+button[data-espera] > * { visibility: hidden; }
+button[data-espera]::after { content: attr(data-espera); position: absolute; color: var(--tinta); }
+.principal[data-espera]::after { color: var(--en-amarillo); }
+.olvido { margin-top: 18px; text-align: center; font-size: .92rem; }
 
 /* Telas de trabalho no celular usam a altura toda: sem o menu de baixo. */
 @media (max-width: 899px) {
@@ -337,6 +343,13 @@ dialog .buscador { min-height: 300px; margin-top: 12px; }
   .datos-doc:has(.ruta) { grid-template-columns: 1fr; }
   .pie .deja { flex: 1 1 100%; order: 3; }
   .cuatro .cuenta-todo { grid-column: auto; min-height: 76px; }
+}
+@media (max-width: 380px) {
+  .linea { column-gap: 8px; }
+  .cuenta { width: 128px; }
+  .cuenta button { width: 40px; }
+  .dinero { width: 84px; }
+  .linea .total { min-width: 0; padding-right: 0; }
 }
 
 /* ---------- PC ---------- */

@@ -318,19 +318,27 @@ addEventListener('keydown', (ev) => {
 
 addEventListener('hashchange', pintar);
 
+/** Abre com o que está neste aparelho. Falso se não há nada, ou se só o servidor pode desbloquear. */
+async function abrirAqui(id, conSenal) {
+  const yo = id && await abrirLocal(id);
+  if (!yo) return false;
+  const m = yo.empresa.minutos_bloqueo, parado = m && Date.now() - Number(localStorage.getItem('ultimo-uso')) > m * 60e3;
+  if (conSenal && parado && !local.pin) return false;
+  empezar(yo);
+  if (parado && local.pin) sesion.pedirPin(true);
+  return true;
+}
+
 (async function arrancar() {
+  const id = Number(localStorage.getItem('ultimo-usuario')), servidor = api('GET', 'yo');
+  servidor.catch(() => {});
   try {
-    empezar(await api('GET', 'yo'));
+    // Sinal fraco: quem já usou este aparelho não espera a resposta para começar.
+    const yo = await Promise.race([servidor, id ? new Promise((si) => { setTimeout(si, 1500); }) : servidor]);
+    if (yo || !await abrirAqui(id, true)) empezar(yo || await servidor);
   } catch (e) {
     if (!(e instanceof Falla)) throw e;
-    const id = Number(localStorage.getItem('ultimo-usuario'));
-    const yo = e.estado === 0 && id && await abrirLocal(id);
-    if (yo) {
-      const m = yo.empresa.minutos_bloqueo, parado = Date.now() - Number(localStorage.getItem('ultimo-uso'));
-      empezar(yo);
-      if (m && parado > m * 60e3 && local.pin) sesion.pedirPin(true);
-      return;
-    }
+    if (e.estado === 0 && await abrirAqui(id, false)) return;
     cerrarLocal();
     app.replaceChildren(vacio('No se pudo abrir', e.message, h('button', { type: 'button', onclick: arrancar }, 'Reintentar')));
   }

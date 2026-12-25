@@ -249,7 +249,7 @@ function contando(c, q) {
       if (sinSubir(c).some((l) => l.choque || l.error)) return;
       if (red.sinSenal || !c.id || sinSubir(c).length) {
         await dialogo('Guardado en este aparato', (listo) => [
-          h('p', null, 'No hay señal. Lo que contaste sube solo cuando vuelva, y ahí podrás revisar las diferencias. No cierres tu sesión.'),
+          h('p', null, `${red.sinSenal ? 'No hay señal.' : 'El servidor todavía no lo recibió.'} Lo que contaste sube solo, y ahí podrás revisar las diferencias. No cierres tu sesión.`),
           h('div.botones', null, h('button.principal', { type: 'button', onclick: () => listo() }, 'Entendido'))]);
         return;
       }
@@ -351,8 +351,10 @@ export async function revisar() {
     });
   }
   const btn = h('button.principal', { type: 'button', disabled: r.recontar.length > 0, onclick: cerrar }, r.diferencias?.length || r.no_contados ? 'Cerrar y ajustar' : 'Cerrar');
+  const cambiaron = r.recontar.filter((x) => x.motivo === 'cambio').length, pasan = r.recontar.length - cambiaron;
   const falta = r.recontar.length > 0 && h('div.cinta.roja', null,
-    h('p', null, `${varios(r.recontar.length, 'diferencia pasa', 'diferencias pasan')} la tolerancia. Hay que contar de nuevo antes de cerrar.`),
+    pasan > 0 && h('p', null, `${varios(pasan, 'diferencia pasa', 'diferencias pasan')} la tolerancia. Hay que contar de nuevo antes de cerrar.`),
+    cambiaron > 0 && h('p', null, `${varios(cambiaron, 'producto se corrigió', 'productos se corrigieron')} con un ajuste o una anulación después de contarlo. Hay que contar de nuevo.`),
     r.recontar.map(recontar));
 
   if (!r.puede_cerrar) {

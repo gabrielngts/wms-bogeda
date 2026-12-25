@@ -117,7 +117,10 @@ export async function editarProducto({ arg, q }) {
   const proveedor = await elegirContacto('proveedor', p?.proveedor?.id);
   const ubicacion = h('input', { value: aqui.ubicacion || '', maxLength: 40, autocomplete: 'off', placeholder: 'A-03' });
   const minimo = numero(aqui.minimo || null), maximo = numero(aqui.maximo || null);
-  const vence = (estado.empresa.usa_lotes || p?.controla_lote) && h('input', { type: 'checkbox', checked: p?.controla_lote || false });
+  const vence = (estado.empresa.usa_lotes || p?.controla_lote) && h('input', { type: 'checkbox', checked: p?.controla_lote || false, onchange: () => { cajaHay.hidden = vence.checked; } });
+  // Ao criar, já se diz quanto há: não é preciso ir depois à entrada.
+  const hay = numero(null, { placeholder: '0' }), costo = numero(null, { costo: true, placeholder: '$' });
+  const cajaHay = h('div.dos', { hidden: Boolean(p || vuelveA) }, campo(`Hay en ${estado.bodega.nombre}`, hay), campo('Costo sin IVA', costo));
 
   const codigos = h('div.codigos-form');
   function filaCodigo(codigo = '', factor = 1) {
@@ -148,30 +151,40 @@ export async function editarProducto({ arg, q }) {
     h('fieldset', null, h('legend', null, `En la bodega ${estado.bodega.nombre}`),
       h('div.rejilla.tres', null, campo('Ubicación', ubicacion), campo('Mínimo', minimo, 'Avisa al llegar aquí.'), campo('Máximo', maximo, 'Hasta dónde reponer.'))));
 
+  const leerlo = () => ({
+    nombre: nombre.value, sku: sku.value, categoria: categoria.value, unidad: unidad.value, proveedor: Number(proveedor.value) || null,
+    codigos: [...codigos.children].map((x) => x.leer()).filter((c) => c.codigo),
+    ubicacion: ubicacion.value, minimo: minimo.leer(), maximo: maximo.leer(),
+    ...(esAdmin() && { precio: precio.leer() }), ...(vence && { controla_lote: vence.checked }),
+  });
+  const antes = p && leerlo();
+
   const f = h('form.papel', {
     noValidate: true,
     onsubmit: (ev) => {
       ev.preventDefault();
       intentar(btn, async () => {
         if (!nombre.value.trim()) { nombre.focus(); throw new Falla('Falta el nombre.'); }
-        for (const [n, t] of [[precio, 'el precio'], [minimo, 'el mínimo'], [maximo, 'el máximo']]) {
+        for (const [n, t] of [[precio, 'el precio'], [minimo, 'el mínimo'], [maximo, 'el máximo'], [hay, 'cuántos hay'], [costo, 'el costo']]) {
           if (Number.isNaN(n.leer())) { n.focus(); throw new Falla(`Revisa ${t}.`); }
         }
-        const lista = [...codigos.children].map((x) => x.leer()).filter((c) => c.codigo);
+        const datos = leerlo(), lista = datos.codigos;
         if (lista.some((c) => !(c.factor > 0))) throw new Falla('Revisa cuántas unidades trae cada código.');
-        const datos = {
-          nombre: nombre.value, sku: sku.value, categoria: categoria.value, unidad: unidad.value,
-          proveedor: Number(proveedor.value) || null, codigos: lista,
-          ubicacion: ubicacion.value, minimo: minimo.leer(), maximo: maximo.leer(), bodega: estado.bodega.id,
-        };
-        if (esAdmin()) datos.precio = precio.leer();
-        if (vence) datos.controla_lote = vence.checked;
-        const r = await api(p ? 'PATCH' : 'POST', 'productos' + (p ? '/' + p.id : ''), datos);
-        await ciclo();
-        avisar(p ? 'Cambios guardados.' : `${r.nombre} creado.`);
+        // Só vai o que mudou: não desfaz o que outra pessoa mudou enquanto esta tela estava aberta.
+        for (const k of Object.keys(antes || {})) if (JSON.stringify(datos[k]) === JSON.stringify(antes[k])) delete datos[k];
+        if (!cajaHay.hidden && hay.leer()) Object.assign(datos, { stock: hay.leer(), costo: costo.leer() });
         // replace: «volver» não pode cair de novo no formulário.
-        location.replace('#/' + (vuelveA ? `${vuelveA}?agregar=${r.id}&factor=${lista.find((c) => c.codigo === q.get('codigo'))?.factor || 1}` : 'productos/' + r.id));
-      });
+        const sigue = (id) => location.replace('#/' + (vuelveA ? `${vuelveA}?agregar=${id}&factor=${lista.find((c) => c.codigo === q.get('codigo'))?.factor || 1}` : 'productos/' + id));
+        try {
+          const r = await api(p ? 'PATCH' : 'POST', 'productos' + (p ? '/' + p.id : ''), { ...datos, bodega: estado.bodega.id });
+          await ciclo();
+          avisar(p ? 'Cambios guardados.' : `${r.nombre} creado.`);
+          sigue(r.id);
+        } catch (e) {
+          if (p || e.codigo !== 'repetido') throw e;
+          if (await pregunta('Ya existe', e.message, 'Ver el que existe', 'Cambiar el nombre')) { await ciclo(); sigue(e.datos.producto); } else nombre.focus();
+        }
+      }, 'Guardando…');
     },
   },
   campo('Nombre', nombre),
@@ -179,6 +192,7 @@ export async function editarProducto({ arg, q }) {
     h('button.quieto', { type: 'button', onclick: () => filaCodigo().focus() }, icono('mas1'), 'Agregar otro código'),
     h('small', null, 'Si la caja tiene su propio código, agrégalo y pon cuántas unidades trae.')),
   esAdmin() && campo('Precio de venta, con IVA', precio),
+  cajaHay,
   mas, btn);
 
   return h('div', null,

@@ -51,7 +51,8 @@ export function entrar(listo, alta = 'cerrada') {
     c.append(conVer(clave));
     formulario([campo('Correo', email), c], 'Entrar',
       () => api('POST', 'entrar', { email: email.value, clave: clave.value }),
-      alta !== 'cerrada' && h('button.quieto.ancho', { type: 'button', onclick: cuenta }, 'Crear una cuenta'));
+      [h('p.nota.olvido', null, '¿Olvidaste tu clave? El administrador de tu negocio te da otra en Más, Usuarios.'),
+        alta !== 'cerrada' && h('button.quieto.ancho', { type: 'button', onclick: cuenta }, 'Crear una cuenta')]);
   }
   function cuenta() {
     const codigo = alta === 'codigo' && texto({ autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 80, value: invitacion });

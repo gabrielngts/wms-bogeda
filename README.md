@@ -1,4 +1,4 @@
-# Bodega · etapa 2
+# Bodega · etapa 3
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. A tela está em espanhol.
 
@@ -13,17 +13,23 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Câmera do celular como leitor, uma leitura só ou várias seguidas.
 - Uso sem sinal: entrada, salida e conteo ficam guardados no aparelho e sobem sozinhos, uma vez só, quando a internet volta. O que o servidor não aceita fica à vista, com o motivo.
 - Conteo da bodega inteira, de uma categoria ou de um pasillo. Várias pessoas ao mesmo tempo, sem ver o número do sistema, e sem parar de vender.
+- Pedidos: a salida pode ficar pendente. Quem prepara confere com o leitor e entrega tudo ou uma parte.
+- Compras por llegar: recebimento total ou parcial, com as unidades quebradas indo para a bodega de dañados.
+- Traslado entre bodegas, num documento só.
+- Lote e vencimento por produto. A salida escolhe sozinha o que vence primeiro.
 - Importar de Excel ou CSV: produtos com stock inicial, ou as vendas do dia de outro sistema. Até 5.000 linhas por arquivo.
 
 ## O que ainda não existe
 
-Pedido, traslado, lote na tela e recebimento com avaria são da etapa 3. Listas, consultor e etiquetas são da etapa 4. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use o comando `changepassword`, mais abaixo.
+Listas, consultor e etiquetas são da etapa 4. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use `bodega senha CORREO` no servidor, ou o comando `changepassword`, mais abaixo.
 
-**Precisa de sinal:** ajuste, criar produto, fechar o conteo e importar. **Não entra em conteo ainda:** produto controlado por lote.
+Pedidos, compras por llegar, lotes e várias bodegas se ligam em *Más > Opciones*. Desligados, não aparecem na tela.
+
+**Precisa de sinal:** ajuste, anulação, criar produto, fechar o conteo e importar.
 
 ## Instalar no seu computador
 
-Precisa de Python 3.10 ou mais novo e PostgreSQL 14 ou mais novo.
+Precisa de Python 3.11 ou mais novo e PostgreSQL 14 ou mais novo.
 
 **1. Criar o banco.** No `psql`, como usuário `postgres`, trocando a senha:
 
@@ -83,13 +89,13 @@ Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está 
 
 | Comando | Faz |
 |---|---|
-| `python manage.py test servidor.pruebas servidor.pruebas_uso` | Roda os testes |
+| `python manage.py test servidor.pruebas servidor.pruebas_uso servidor.pruebas_pedidos servidor.pruebas_errores` | Roda os testes |
 | `python manage.py auditoria` | Confere que o saldo é a soma dos movimentos. Agende para toda noite |
 | `python manage.py demo` | Cria a empresa de exemplo |
 | `python manage.py changepassword CORREO` | Troca a senha de um usuário |
 | `python manage.py clearsessions` | Limpa sessões vencidas |
 
-## Atualizar da etapa 1
+## Atualizar de uma etapa anterior
 
 Faça um backup do banco. Troque os arquivos e rode `pip install -r requirements.txt` e `python manage.py migrate`. Os dados continuam lá. Reinicie o servidor.
 
@@ -113,7 +119,7 @@ servidor/
   validar.py     leitura do que chega de fora
   rut.py         valida RUT
   config.py      ajustes
-  pruebas.py, pruebas_uso.py   testes
+  pruebas*.py    testes
 web/
   app.js         navegação, PIN e atalhos
   piezas.js      peças comuns

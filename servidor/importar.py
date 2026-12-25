@@ -19,7 +19,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from . import motor
+from . import listas, motor
 from . import validar as v
 from .models import (
     Bodega, Codigo, Documento, Linea, Movimiento, Producto, ProductoBodega, Registro, Saldo,
@@ -157,7 +157,9 @@ def _numero(x):
         n = Decimal(str(x))
     else:
         t = re.sub(r"[\s$\u00a0]", "", str(x)).replace("−", "-")
-        if "," in t:
+        if "." in t and t.rfind(".") > t.rfind(",") > -1:  # 1,990.50: escrito como nos Estados Unidos
+            t = t.replace(",", "")
+        elif "," in t:
             t = t.replace(".", "").replace(",", ".")
         elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
             t = t.replace(".", "")
@@ -167,6 +169,21 @@ def _numero(x):
             raise Aviso(f"«{str(x)[:20]}» no es un número") from None
     if not n.is_finite() or abs(n) > v.TOPE:
         raise Aviso(f"«{str(x)[:20]}» no es un número válido")
+    return n
+
+
+def _plata(x):
+    """Preço ou custo. Em pesos não há centavos: «1,990» em texto é mil novecentos e noventa."""
+    if isinstance(x, str) and re.fullmatch(r"\d{1,3}(,\d{3})+", re.sub(r"[\s$\u00a0]", "", x)):
+        x = x.replace(",", "")
+    return _numero(x)
+
+
+def _precio(x):
+    """Um preço de 1,99 é o 1.990 que o Excel entendeu mal."""
+    n = _plata(x)
+    if n is not None and n % 1 and n < 1000:
+        raise Aviso(f"el precio dice {bonito(n)}. Escríbelo sin puntos, comas ni decimales")
     return n
 
 
@@ -182,10 +199,6 @@ def _codigo(x):
     if re.fullmatch(r"\d[.,]?\d*E\+\d+", t, re.I):
         raise Aviso("Excel cortó el código (sale con E+). Cambia la columna a formato número y guarda de nuevo")
     return v.texto(t, "código", 60)
-
-
-def _pesos(n):
-    return int(n.quantize(Decimal(1), ROUND_HALF_UP))
 
 
 # ---------------------------------------------------------------- o passo a passo
@@ -236,8 +249,9 @@ def importar(usuario, datos):
 def _mapas(empresa):
     productos = {p.pk: p for p in Producto.objects.filter(empresa=empresa)}
     por_sku = {p.sku.lower(): p for p in productos.values()}
-    por_codigo = {c: (productos[pid], f) for c, pid, f in
-                  Codigo.objects.filter(empresa=empresa).values_list("codigo", "producto_id", "factor")}
+    por_codigo = {}
+    for c, pid, f in Codigo.objects.filter(empresa=empresa).values_list("codigo", "producto_id", "factor"):
+        por_codigo.update(dict.fromkeys(v.mismo_codigo(c), (productos[pid], f)))
     return productos, por_sku, por_codigo
 
 
@@ -247,7 +261,9 @@ def _mapas(empresa):
 def _productos(empresa, usuario, bodega, filas, datos, grabar):
     productos, por_sku, por_codigo = _mapas(empresa)
     por_nombre = {p.nombre.lower(): p for p in productos.values()}
-    con_historia = set(Movimiento.objects.filter(empresa=empresa, bodega=bodega).values_list("producto_id", flat=True))
+    movidos = Movimiento.objects.filter(empresa=empresa)
+    con_historia = set(movidos.filter(bodega=bodega).values_list("producto_id", flat=True))
+    con_costo = set(movidos.values_list("producto_id", flat=True))  # o custo destes sai das compras
     problemas, buenas, vistos = [], [], {}
     for n, f in filas:
         try:
@@ -261,10 +277,16 @@ def _productos(empresa, usuario, bodega, filas, datos, grabar):
     con_stock = [(p, c) for _, p, c in buenas if c.get("stock")]
     ignorado = sum(p is not None and p.pk in con_historia for p, _ in con_stock)
     r = {"correctos": len(buenas), "nuevos": nuevos, "actualizados": len(buenas) - nuevos,
-         "con_stock": len(con_stock) - ignorado, "stock_ignorado": ignorado, "problemas": problemas}
+         "con_stock": len(con_stock) - ignorado, "stock_ignorado": ignorado, "problemas": problemas,
+         "costo_ignorado": sum(p is not None and p.pk in con_costo and c.get("costo", p.costo) != p.costo
+                               and not (c.get("stock") and p.pk not in con_historia) for _, p, c in buenas),
+         "muestra": [{"nombre": c["nombre"] or p.nombre, "codigo": c["codigo"] or c["sku"], "precio": c.get("precio"),
+                      "costo": c.get("costo"), "stock": c.get("stock")} for _, p, c in buenas[:3]]}
     if not grabar or not buenas:
         return r
-    r["documentos"] = _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia)
+    r["documentos"] = _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo)
+    if len(buenas) > 100:
+        listas.refrescar_estadisticas()
     r["hecho"] = True
     return r
 
@@ -281,20 +303,27 @@ def _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos):
     if p and q and p.pk != q.pk:
         raise Aviso(f"el código es de {p.nombre} y el SKU es de {q.nombre}")
     p = p or q
+    for otro in (por_sku.get(c["codigo"].lower()), por_codigo.get(c["sku"], [None])[0]):
+        if otro and otro is not p:
+            raise Aviso(f"ese código ya es de {otro.nombre}")
     if not p and not c["sku"] and not c["codigo"]:
         p = por_nombre.get(c["nombre"].lower())
     if not p and not c["nombre"]:
         raise Aviso("falta el nombre")
+    if p and not p.activo:
+        raise Aviso(f"{p.nombre} está desactivado")
     if _hay(f.get("unidad")):
         c["unidad"] = UNIDADES.get(re.sub(r"[^A-Z]", "", str(f["unidad"]).upper()), "UN")
-    unidad = c.get("unidad") or (p.unidad if p else "UN")
+    if p and c.get("unidad", "UN") not in ("UN", p.unidad):
+        raise Aviso(f"{p.nombre} se mide distinto en la app. Cámbialo en su ficha")
+    unidad = p.unidad if p else c.get("unidad", "UN")
     if "precio" in f:
-        precio = _numero(f["precio"])
+        precio = _precio(f["precio"])
         if precio is None:
             raise Aviso("precio vacío")
-        c["precio"] = _pesos(_no_negativo(precio, "el precio"))
+        c["precio"] = v.redondear(_no_negativo(precio, "el precio"))
     for k, nombre in (("costo", "el costo"), ("stock", "el stock"), ("minimo", "el mínimo"), ("maximo", "el máximo")):
-        x = _numero(f.get(k))
+        x = _plata(f.get(k)) if k == "costo" else _numero(f.get(k))
         if x is not None:
             c[k] = _no_negativo(x, nombre).quantize(v.DIEZMIL if k == "costo" else v.MIL, ROUND_HALF_UP)
     if unidad == "UN" and c.get("stock", 0) % 1:
@@ -302,7 +331,7 @@ def _fila_producto(n, f, por_sku, por_codigo, por_nombre, vistos):
     if c.get("maximo") and c["maximo"] < c.get("minimo", 0):
         raise Aviso("el máximo es menor que el mínimo")
     # Repetido dentro do próprio arquivo.
-    llaves = [("código", c["codigo"]), ("SKU", c["sku"].lower())]
+    llaves = [("código", max(v.mismo_codigo(c["codigo"]))), ("SKU", c["sku"].lower())]
     if not c["sku"] and not c["codigo"]:
         llaves.append(("nombre", c["nombre"].lower()))
     if p:
@@ -327,7 +356,7 @@ def _no_negativo(n, nombre):
     return n
 
 
-def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia):
+def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia, con_costo):
     usados = set(Producto.objects.filter(empresa=empresa).values_list("sku", flat=True))
     usados |= {c["sku"] for _, _, c in buenas if c["sku"]}
     cuenta = len(usados)
@@ -349,12 +378,19 @@ def _grabar_productos(empresa, usuario, bodega, buenas, por_codigo, con_historia
             if c.get(k) not in (None, "") and c[k] != getattr(p, k):
                 antes[k] = getattr(p, k)
                 setattr(p, k, c[k])
+        if "costo" in c and p.pk not in con_costo and not c.get("stock"):
+            p.costo = c["costo"]
+            cambios.append(p)
         if antes:
             cambios.append(p)
             registros.append(Registro(empresa=empresa, usuario=usuario, accion="importar", objeto="producto",
                                       objeto_id=p.pk, antes=antes, despues={k: getattr(p, k) for k in antes}))
     Producto.objects.bulk_create(nuevos, batch_size=500)
-    Producto.objects.bulk_update(cambios, ["nombre", "categoria", "precio"], batch_size=500)
+    Producto.objects.bulk_update({p.pk: p for p in cambios}.values(), ["nombre", "categoria", "precio", "costo"], batch_size=500)
+    # Custo que não veio de uma compra: anular a única compra volta a ele.
+    registros += [Registro(empresa=empresa, usuario=usuario, accion="costo", objeto="producto", objeto_id=p.pk,
+                           despues={"costo": str(c["costo"])})
+                  for _, p, c in buenas if "costo" in c and p.pk not in con_costo]
     Registro.objects.bulk_create(registros, batch_size=500)
     Codigo.objects.bulk_create(
         [Codigo(empresa=empresa, producto=p, codigo=c["codigo"]) for _, p, c in buenas
@@ -410,7 +446,7 @@ def _ventas(empresa, usuario, bodega, filas, datos, grabar):
     for n, f in filas:
         try:
             codigo, cantidad = _codigo(f.get("codigo")), _numero(f.get("cantidad"))
-            precio = _numero(f.get("precio"))
+            precio = _precio(f.get("precio"))
             huella.append([codigo, str(cantidad), str(precio)])
             if not codigo:
                 raise Aviso("falta el código")
@@ -452,14 +488,14 @@ def _ventas(empresa, usuario, bodega, filas, datos, grabar):
         contado_en__gte=timezone.make_aware(datetime.combine(dia, time.min)),
     ).values_list("producto_id", flat=True).distinct().count()
     r = {"contados": contados, "correctos": sum(x["filas"] for x in nuevas), "productos": len(nuevas),
-         "unidades": sum(x["n"] for x in nuevas), "total": _pesos(sum((x["total"] for x in nuevas), Decimal(0))),
+         "unidades": sum(x["n"] for x in nuevas), "total": v.redondear(sum((x["total"] for x in nuevas), Decimal(0))),
          "negativos": negativos[:50], "ya_importados": len(repetidas), "problemas": problemas,
          "documentos_previos": [{"id": d.pk, "tipo": d.tipo, "numero": d.numero} for d in vuelta]}
     if not grabar or not nuevas:
         return r
     ahora = timezone.now()
     fecha = ahora if not atras else timezone.make_aware(datetime.combine(dia, time(23, 59)))
-    lineas = [{"producto": x["p"].pk, "cantidad": str(x["n"]), "precio": _pesos(x["total"] / x["n"])} for x in nuevas]
+    lineas = [{"producto": x["p"].pk, "cantidad": str(x["n"]), "precio": v.redondear(x["total"] / x["n"])} for x in nuevas]
     # sin_senal: a venda já aconteceu no outro sistema. Recusar não traz a mercadoria de volta.
     r["documentos"] = _documentos(usuario, bodega, "SALIDA", "VENTA", lineas,
                                   uuid.uuid5(semilla, f"vuelta {_vueltas(empresa, semilla)}"),

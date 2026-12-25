@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from . import validar as v
 from .models import (
-    Bodega, Contacto, Documento, Empresa, Linea, Movimiento, Producto, Saldo, Usuario,
+    Bodega, Contacto, Documento, Empresa, Linea, Movimiento, Producto, Registro, Saldo, Usuario,
 )
 from .validar import Aviso, bonito
 
@@ -59,7 +59,8 @@ def registrar(usuario, datos):
             _ajuste(libro, lineas)
         else:
             _salida(empresa, libro, lineas, sin_senal, _reservas(doc, lineas))
-        if sin_senal and (_llego_tarde(doc, lineas) or any(not x.producto.activo for x in lineas)):
+        if sin_senal and (_contado_despues(doc, lineas) or any(not x.producto.activo for x in lineas)
+                          or (doc.contacto and not doc.contacto.activo)):
             doc.revisar = True
         libro.cerrar(empresa)
     return doc, True
@@ -77,14 +78,13 @@ def tocar(empresa, ids):
     Producto.objects.filter(pk__in=set(ids)).update(version=empresa.version)
 
 
-def _llego_tarde(doc, lineas):
-    """Foi feito antes de uma contagem que já fechou: a contagem não sabia dele."""
+def _contado_despues(doc, lineas):
+    """A primeira linha de uma contagem já fechada que contou estes produtos depois deste documento."""
     return Linea.objects.filter(
         documento__tipo=D.CONTEO, documento__estado=D.CERRADO,
-        documento__bodega_id__in=[doc.bodega_id, doc.destino_id],
-        documento__cerrado__lt=timezone.now(), contado_en__gt=doc.fecha,
+        documento__bodega_id__in=[doc.bodega_id, doc.destino_id], contado_en__gt=doc.fecha,
         producto_id__in=[x.producto_id for x in lineas],
-    ).exists()
+    ).select_related("producto", "documento").order_by("id").first()
 
 
 def _ya_guardado(empresa, uid, datos):
@@ -170,10 +170,9 @@ def _leer(empresa, usuario, uid, datos):
 
     contacto = None
     if datos.get("contacto"):
-        contacto = Contacto.objects.filter(
-            empresa=empresa, activo=True, pk=v.entero(datos["contacto"], "el contacto")
-        ).first()
-        if not contacto:
+        contacto = Contacto.objects.filter(empresa=empresa, pk=v.entero(datos["contacto"], "el contacto")).first()
+        # Sem sinal, ninguém sabia que o contato tinha sido desativado. O que aconteceu se registra.
+        if not contacto or not (contacto.activo or datos.get("sin_senal") is True):
             raise Aviso("Ese contacto no existe.", 404)
 
     nota = v.texto(datos.get("nota"), "la nota", 300)
@@ -356,7 +355,8 @@ def _libro(doc, usuario, lineas):
 
 
 def _promedio(total, costo, entra, costo_nuevo):
-    if total <= 0:
+    # Custo zero é custo que ninguém informou, não mercadoria de graça: vale o primeiro que se souber.
+    if total <= 0 or not costo:
         return costo_nuevo
     return ((total * costo + entra * costo_nuevo) / (total + entra)).quantize(v.DIEZMIL)
 
@@ -529,7 +529,7 @@ def entregar(usuario, documento_id, datos):
             _entrada(libro, lineas)
         else:
             _salida(empresa, libro, lineas, sin_senal, {})  # a reserva é dele mesmo
-        if sin_senal and _llego_tarde(doc, lineas):
+        if sin_senal and _contado_despues(doc, lineas):
             doc.revisar = True
         libro.cerrar(empresa, [x.producto_id for x in era])
         if faltan and resto == "pendiente":
@@ -613,7 +613,7 @@ def buscar(empresa, documento_id):
     return doc
 
 
-def anular(usuario, documento_id):
+def anular(usuario, documento_id, confirmar=False):
     """Cria o documento inverso. O original continua visível, como ANULADO."""
     with transaction.atomic():
         empresa = turno(usuario)
@@ -639,7 +639,15 @@ def anular(usuario, documento_id):
         if doc.derivados.filter(motivo="DEVOLUCION", estado=D.CERRADO).exists():
             raise Aviso("Esta salida tiene una devolución. Anula primero la devolución.")
 
-        movs = list(doc.movimientos.select_related("producto"))
+        movs = list(doc.movimientos.select_related("producto", "bodega"))
+        for m in movs:
+            _a_la_vista(m.producto, m.bodega)
+        contada = None if confirmar else _contado_despues(doc, movs)
+        if contada:
+            raise Aviso(
+                f"{contada.producto.nombre} se contó después de esto, en el Conteo {contada.documento.numero}. "
+                "Si fue un error de registro, el conteo ya lo corrigió y anularlo deja mal el stock. "
+                "Anúlalo solo si la mercadería de verdad se movió de vuelta.", 409, "contado")
         libro = _libro(None, usuario, movs)
         if not empresa.vende_sin_stock:
             _comprobar_anulable(libro, movs)
@@ -670,6 +678,14 @@ def anular(usuario, documento_id):
     return doc
 
 
+def _a_la_vista(producto, bodega):
+    """Estoque não volta para onde ninguém o vê."""
+    if not producto.activo:
+        raise Aviso(f"{producto.nombre} está desactivado. Actívalo primero.", 409)
+    if not bodega.activa:
+        raise Aviso(f"La bodega {bodega.nombre} está desactivada. Actívala primero.", 409)
+
+
 def _comprobar_anulable(libro, movs):
     for m in movs:
         if m.cantidad <= 0:
@@ -686,7 +702,8 @@ def _comprobar_anulable(libro, movs):
 
 def _costo_desde_cero(producto):
     """Refaz o custo médio com a história do produto, como se o anulado nunca tivesse existido."""
-    total = costo = CERO
+    ficha = Registro.objects.filter(objeto="producto", objeto_id=producto.pk, accion="costo").order_by("-id").first()
+    total, costo = CERO, Decimal(ficha.despues["costo"]) if ficha else CERO  # o que veio no Excel, sem compra
     historia = (
         Movimiento.objects.filter(producto=producto)
         .exclude(documento__estado=D.ANULADO).exclude(documento__motivo="ANULACION")
@@ -737,6 +754,7 @@ def _lineas_devueltas(origen, doc, producto_id, cantidad, ya):
     if not salidas:
         raise Aviso("Ese producto no está en esa salida.")
     p = salidas[0].producto
+    _a_la_vista(p, origen.bodega)
     if any(x.producto_id == p.pk for x in ya):
         raise Aviso(f"{p.nombre} está dos veces.")
     resta = v.positivo(cantidad, p.nombre)

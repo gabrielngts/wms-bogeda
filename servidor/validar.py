@@ -1,7 +1,7 @@
 """Leitura do que chega de fora. Tudo que é inválido vira Aviso, com texto para o usuário."""
 import uuid as _uuid
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 MIL = Decimal("0.001")
 DIEZMIL = Decimal("0.0001")
@@ -52,6 +52,21 @@ def positivo(valor, campo):
 
 def pesos(valor, campo):
     return int(numero(valor, campo, paso=Decimal(1)))
+
+
+def redondear(n):
+    """Pesos inteiros, com o meio para cima, igual ao que a tela mostra."""
+    return int(Decimal(n).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def mismo_codigo(codigo):
+    """UPC de 12 números e EAN de 13 com zero na frente são o mesmo. Cada leitor entrega de um jeito."""
+    if codigo.isascii() and codigo.isdigit():
+        if len(codigo) == 12:
+            return [codigo, "0" + codigo]
+        if len(codigo) == 13 and codigo[0] == "0":
+            return [codigo, codigo[1:]]
+    return [codigo]
 
 
 def si_no(valor, campo):

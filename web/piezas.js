@@ -82,6 +82,8 @@ function senal(hay) {
  */
 export async function api(metodo, ruta, datos, { callado = false, repetido = false } = {}) {
   const op = { method: metodo, headers: {} }, archivo = datos instanceof FormData;
+  // Outra aba pode ter entrado com outra pessoa: o servidor confere em nome de quem esta aba fala.
+  if (estado.usuario) op.headers['X-Usuario'] = estado.usuario.id;
   if (metodo !== 'GET') {
     if (!archivo) op.headers['Content-Type'] = 'application/json';
     op.headers['X-CSRFToken'] = galleta('csrftoken') || '';
@@ -112,6 +114,11 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
   if (cuerpo.codigo === 'csrf' && !repetido) {
     await fetch('/api/yo').catch(() => {});
     return api(metodo, ruta, datos, { callado, repetido: true });
+  }
+  if (cuerpo.codigo === 'otro') {
+    localStorage.removeItem('ultimo-usuario');
+    location.reload();
+    return new Promise(() => {}); // a página já vai embora
   }
   if (r.status === 401) sesion.terminada();
   throw new Falla(cuerpo.error || 'Algo falló. Prueba de nuevo.', r.status, cuerpo);
@@ -176,14 +183,26 @@ export const tituloDoc = (d) => `${(d.pendiente && { SALIDA: 'Pedido', ENTRADA: 
 
 export function avisar(texto, malo = false) {
   const el = h('div.aviso', { class: malo ? 'malo' : '' }, icono(malo ? 'ojo' : 'bien'), h('span', null, texto));
-  document.getElementById('avisos').replaceChildren(el);
+  const caja = document.getElementById('avisos');
+  caja.replaceChildren(el);
+  // Reabrir põe o aviso por cima do diálogo que estiver aberto.
+  if (caja.showPopover) { if (caja.matches(':popover-open')) caja.hidePopover(); caja.showPopover(); }
   setTimeout(() => el.remove(), malo ? 7000 : 3500);
 }
 
+/** Trava o botão. Se a resposta demora, o próprio botão diz que está trabalhando. */
+export function ocupado(boton, si, texto = 'Guardando…') {
+  if (!boton) return;
+  boton.disabled = si;
+  clearTimeout(boton.reloj);
+  delete boton.dataset.espera;
+  if (si) boton.reloj = setTimeout(() => { boton.dataset.espera = texto; }, 500);
+}
+
 /** Roda f mostrando o erro na tela. Trava o botão enquanto espera. */
-export async function intentar(boton, f) {
+export async function intentar(boton, f, texto = 'Un momento…') {
   if (boton?.disabled) return undefined;
-  if (boton) boton.disabled = true;
+  ocupado(boton, true, texto);
   try {
     return await f();
   } catch (e) {
@@ -191,15 +210,29 @@ export async function intentar(boton, f) {
     if (e.estado !== 401) avisar(e.message, true);
     return undefined;
   } finally {
-    if (boton) boton.disabled = false;
+    ocupado(boton, false);
   }
 }
 
-/** Abre um diálogo. `armar(cerrar)` devolve o conteúdo. Esc ou ✕ devolvem undefined. */
-export function dialogo(titulo, armar) {
+/**
+ * Abre um diálogo. `armar(cerrar)` devolve o conteúdo. Esc ou ✕ devolvem undefined.
+ * Quem escaneia não olha a tela: o Enter do leitor não pode apertar um botão do diálogo.
+ * `alLeer(codigo)` recebe o que se leu com ele aberto.
+ */
+export function dialogo(titulo, armar, alLeer = () => avisar('Responde esto antes de seguir leyendo.', true)) {
   return new Promise((listo) => {
-    let valor;
+    let valor, leido = '';
     const d = h('dialog', { onclose: () => { d.remove(); listo(valor); } });
+    d.addEventListener('keydown', (ev) => {
+      if (ev.target.matches('input, select')) return;
+      if (ev.key.length === 1 && ev.key !== ' ' && !ev.ctrlKey && !ev.metaKey) { leido += ev.key; return; }
+      if (ev.key === 'Enter' && leido.length > 2) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        alLeer(leido);
+      }
+      if (ev.key !== 'Shift') leido = '';
+    }, true);
     const cerrar = (v) => { valor = v; d.close(); };
     d.setAttribute('aria-label', titulo);
     d.append(
@@ -264,7 +297,7 @@ export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') 
       onsubmit: async (ev) => {
         ev.preventDefault();
         if (btn.disabled) return;
-        btn.disabled = true;
+        ocupado(btn, true);
         error.hidden = true;
         const datos = {};
         try {
@@ -278,7 +311,7 @@ export function formulario(titulo, campos, valores, guardar, boton = 'Guardar') 
           error.textContent = e.message;
           error.hidden = false;
         } finally {
-          btn.disabled = false;
+          ocupado(btn, false);
         }
       },
     }, campos.map((c) => {

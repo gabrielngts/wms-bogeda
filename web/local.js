@@ -1,6 +1,6 @@
 // O que o aparelho guarda para trabalhar sem sinal: catálogo com saldos, fila do que falta subir e contagens.
 // Uma base por usuário. Tudo fica também na memória, por isso ler um código não espera a internet.
-import { api, avisar, clave, estado, Falla, red, varios } from './piezas.js';
+import { api, avisar, clave, estado, Falla, red, sesion, varios } from './piezas.js';
 
 // Muda quando muda o formato do que o servidor manda: o aparelho joga fora o catálogo velho e baixa outro.
 const FORMATO = 2;
@@ -257,11 +257,17 @@ export const categoriasDeAqui = () =>
 export const pasillosDeAqui = () =>
   [...new Set([...local.productos.values()].map((p) => (p.stock[estado.bodega.id]?.[3] || '').split('-')[0].toUpperCase()).filter(Boolean))].sort();
 
-/** Pede ao servidor. Sem sinal, usa o que está guardado aqui. */
+/** Pede ao servidor. Sem sinal, ou com sinal tão fraco que demora, usa o que está guardado aqui. */
 export async function conRespaldo(pedir, aqui) {
   if (red.sinSenal && local.listo) return aqui();
   try {
-    return await pedir();
+    const pedido = pedir(), tarde = {};
+    if (local.listo) {
+      const r = await Promise.race([pedido, new Promise((si) => { setTimeout(si, 2500, tarde); })]);
+      if (r !== tarde) return r;
+      try { const x = aqui(); pedido.catch(() => {}); return x; } catch { /* isto não está aqui: espera */ }
+    }
+    return await pedido;
   } catch (e) {
     if (e.estado !== 0 || !local.listo) throw e;
     return aqui();
@@ -457,11 +463,17 @@ async function vuelta({ contactos } = {}) {
     try {
       await hacer();
     } catch (e) {
-      // Desbloqueou sem sinal: agora que voltou, o servidor confere o mesmo PIN.
-      if (e.estado !== 423 || !pinDeAhora) throw e;
+      if (e.estado !== 423) throw e;
       const pin = pinDeAhora;
       pinDeAhora = null;
-      await api('POST', 'desbloquear', { pin }, { callado: true });
+      if (pin) {
+        // Desbloqueou sem sinal: agora que voltou, o servidor confere o mesmo PIN.
+        await api('POST', 'desbloquear', { pin }, { callado: true });
+      } else {
+        // Trabalhou sem sinal por mais tempo que o bloqueio. Sem o PIN, o que fez aqui nunca subiria.
+        if (!porSubir()) throw e;
+        await sesion.pedirPin(e.datos.tiene_pin);
+      }
       await hacer();
     }
   } catch (e) {

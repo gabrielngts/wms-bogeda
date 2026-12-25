@@ -60,7 +60,16 @@ function pintar(d) {
   const btnAnular = h('button.peligro', { type: 'button', onclick: async () => {
     const queHace = traslado ? `Lo movido vuelve a ${d.bodega}.` : sale ? 'Lo que salió vuelve al stock.' : d.tipo === 'ENTRADA' ? 'Lo que entró se descuenta del stock.' : 'El stock vuelve a como estaba antes.';
     if (!await pregunta(`¿Anular ${tituloDoc(d)}?`, `${queHace} El documento queda visible como anulado.`, 'Anular')) return;
-    intentar(btnAnular, async () => { await api('POST', `documentos/${d.id}/anular`); avisar(`${tituloDoc(d)}: anulado.`); ciclo(); repintar(); });
+    const mandar = async (confirmar) => {
+      await api('POST', `documentos/${d.id}/anular`, { confirmar });
+      avisar(`${tituloDoc(d)}: anulado.`);
+      ciclo();
+      repintar();
+    };
+    intentar(btnAnular, () => mandar(false).catch(async (e) => {
+      if (e.codigo !== 'contado') throw e;
+      if (await pregunta('Ya se contó después', e.message, 'Se movió: anular', 'No anular')) await mandar(true);
+    }));
   } }, 'Anular');
 
   return h('div.documento', null,

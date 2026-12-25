@@ -11,9 +11,16 @@ export async function importar() {
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   fecha.value = fecha.max = hoy;
   const ejemplo = h('a', { download: '' }, 'Bajar una planilla de ejemplo');
-  const input = h('input.oculto', { type: 'file', accept: '.xlsx,.csv,.txt', id: 'archivo', onchange: () => {
-    [archivo] = input.files;
-    if (archivo) { columnas = hoja = otra = null; nombre.textContent = archivo.name; leer(); }
+  const input = h('input.oculto', { type: 'file', accept: '.xlsx,.csv,.txt', id: 'archivo', onchange: async () => {
+    const [f] = input.files;
+    input.value = ''; // escolher o mesmo arquivo de novo também conta
+    if (!f) return;
+    // Copia para a memória: se a planilha for salva de novo no Excel, o navegador já não consegue ler a antiga.
+    try { archivo = new File([await f.arrayBuffer()], f.name); } catch { archivo = null; }
+    if (!archivo) { abajo.replaceChildren(h('p.cinta.roja', { role: 'alert' }, 'No se pudo leer el archivo. Ciérralo en Excel y elígelo otra vez.')); return; }
+    columnas = hoja = otra = null;
+    nombre.textContent = archivo.name;
+    leer();
   } });
   const nombre = h('span', null, 'Elegir archivo');
   const radio = (v, titulo, texto) => h('label.opcion', null,
@@ -78,11 +85,15 @@ export async function importar() {
     return b;
   }
   function resumenProductos(r) {
-    return [h('section', null, h('h2', null, 'Revisión'), h('div.papel', null,
+    const detalle = (x) => [x.precio !== null && `precio ${pesos(x.precio)}`, x.costo !== null && `costo ${pesos(x.costo)}`, x.stock !== null && `hay ${num(x.stock)}`].filter(Boolean).join(' · ');
+    return [r.muestra.length > 0 && h('section', null, h('h2', null, 'Así quedan los primeros'), h('div.papel', null,
+      r.muestra.map((x) => h('div.par', null, h('span', null, x.nombre), h('b', null, detalle(x)))))),
+    h('section', null, h('h2', null, 'Revisión'), h('div.papel', null,
       par('Productos nuevos', num(r.nuevos)),
       r.actualizados > 0 && par('Ya existen: se actualizan', num(r.actualizados)),
       par(`Entran con stock en ${estado.bodega.nombre}`, num(r.con_stock)),
-      r.stock_ignorado > 0 && h('p.nota', null, `${varios(r.stock_ignorado, 'producto ya tiene', 'productos ya tienen')} movimientos: su stock no se toca. Para corregirlo, haz un conteo.`))),
+      r.stock_ignorado > 0 && h('p.nota', null, `${varios(r.stock_ignorado, 'producto ya tiene', 'productos ya tienen')} movimientos: su stock no se toca. Para corregirlo, haz un conteo.`),
+      r.costo_ignorado > 0 && h('p.nota', null, `${varios(r.costo_ignorado, 'producto mantiene', 'productos mantienen')} su costo: sale de las compras que registraste.`))),
     problemas(r), boton(`Importar ${varios(r.correctos, 'producto', 'productos')}`, r.correctos)];
   }
   function resumenVentas(r) {
@@ -100,7 +111,6 @@ export async function importar() {
       problemas(r), boton(`Descontar ${varios(r.correctos, 'venta', 'ventas')}`, r.correctos)];
   }
   function listo(r) {
-    input.value = '';
     archivo = null;
     nombre.textContent = 'Elegir otro archivo';
     abajo.replaceChildren(h('div.hecho', { role: 'status' }, icono('bien'),

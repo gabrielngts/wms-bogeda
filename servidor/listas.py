@@ -37,6 +37,7 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
         )
     return filas(
         f"""
+        with aqui as materialized (select * from v_stock where empresa_id = %(e)s)
         select p.id, p.sku, p.nombre, p.categoria, p.unidad, p.precio, p.costo, p.activo, p.controla_lote,
                coalesce(v.disponible, 0) as disponible,
                coalesce(t.total, 0) - coalesce(v.disponible, 0) as en_otras,
@@ -45,11 +46,9 @@ def productos(empresa, bodega, q="", filtro="", limite=50, salto=0):
                coalesce(pb.minimo, 0) > 0 and
                  coalesce(v.disponible, 0) + coalesce(v.por_llegar, 0) <= pb.minimo as bajo
           from producto p
-          left join v_stock v on v.empresa_id = %(e)s and v.producto_id = p.id
-                             and v.bodega_id = %(b)s
+          left join aqui v on v.producto_id = p.id and v.bodega_id = %(b)s
           left join producto_bodega pb on pb.producto_id = p.id and pb.bodega_id = %(b)s
-          left join (select producto_id, sum(disponible) as total from v_stock
-                      where empresa_id = %(e)s group by 1) t on t.producto_id = p.id
+          left join (select producto_id, sum(disponible) as total from aqui group by 1) t on t.producto_id = p.id
          where {' and '.join(donde)}
          order by lower(p.nombre), p.id
          limit %(limite)s offset %(salto)s
@@ -160,15 +159,25 @@ def auditoria(empresa=None):
 
 
 def sistema_en_conteo(doc):
-    """{linha: saldo que havia quando ela foi contada} = saldo de agora menos o que se moveu depois."""
-    return {f["id"]: f["sistema"] for f in filas(
+    """{linha: (saldo que havia quando ela foi contada, se depois alguém corrigiu o passado)}.
+
+    Saldo que havia = saldo de agora menos o que se moveu depois. Um ajuste, ou anular algo anterior à
+    contagem, não é mercadoria que se moveu: é correção, e a pessoa precisa contar de novo.
+    """
+    return {f["id"]: (f["sistema"], f["corregido"]) for f in filas(
         """
         select l.id,
                coalesce((select sum(s.cantidad) from saldo s
                           where s.producto_id = l.producto_id and s.bodega_id = d.bodega_id), 0)
              - coalesce((select sum(m.cantidad) from movimiento m
                           where m.producto_id = l.producto_id and m.bodega_id = d.bodega_id
-                            and m.fecha > l.contado_en), 0) as sistema
+                            and m.fecha > l.contado_en), 0) as sistema,
+               exists (select 1 from movimiento m
+                         join documento x on x.id = m.documento_id and x.tipo = 'AJUSTE' and x.estado <> 'ANULADO'
+                         left join documento o on o.id = x.origen_id
+                        where m.producto_id = l.producto_id and m.bodega_id = d.bodega_id
+                          and m.fecha > l.contado_en
+                          and (x.motivo <> 'ANULACION' or o.fecha <= l.contado_en)) as corregido
           from linea l join documento d on d.id = l.documento_id
          where d.id = %(d)s
         """,
@@ -209,6 +218,12 @@ def pasillos(empresa, bodega):
     )]
 
 
+def refrescar_estadisticas():
+    """Depois de gravar milhares de linhas, o banco ainda acha que as tabelas estão vazias e planeja mal."""
+    with connection.cursor() as c:
+        c.execute("analyze producto, codigo, producto_bodega, saldo, movimiento, documento, linea")
+
+
 def para_el_aparato(empresa, desde):
     """Produtos que mudaram depois da versão `desde`, com códigos e saldo por bodega."""
     p = filas(
@@ -226,12 +241,13 @@ def para_el_aparato(empresa, desde):
         x["stock"] = {}
     for s in filas(
         """
+        with aqui as materialized (select * from v_stock where empresa_id = %(e)s)
         select p.id, b.id as bodega, coalesce(v.fisico, d.fisico, 0) as fisico, coalesce(v.reservado, 0) as reservado,
                coalesce(v.por_llegar, 0) as por_llegar, coalesce(pb.ubicacion, '') as ubicacion,
                coalesce(pb.minimo, 0) as minimo, coalesce(pb.maximo, 0) as maximo
           from producto p
           join bodega b on b.empresa_id = p.empresa_id and b.activa
-          left join v_stock v on v.empresa_id = %(e)s and v.producto_id = p.id and v.bodega_id = b.id
+          left join aqui v on v.producto_id = p.id and v.bodega_id = b.id
           left join (select s.producto_id, s.bodega_id, sum(s.cantidad) as fisico
                        from saldo s join bodega x on x.id = s.bodega_id and x.tipo = 'DANADOS'
                       where s.empresa_id = %(e)s group by 1, 2 having sum(s.cantidad) <> 0) d

@@ -6,6 +6,7 @@ import ipaddress
 import json
 import mimetypes
 import time
+import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -25,7 +26,7 @@ from django.utils import timezone
 from . import conteo, importar, listas, motor, rut
 from . import validar as v
 from .models import (
-    Bodega, Codigo, Contacto, Documento, Empresa, Intento, Movimiento, Producto, ProductoBodega,
+    Bodega, Codigo, Contacto, Documento, Empresa, Intento, Linea, Movimiento, Producto, ProductoBodega,
     Registro, Saldo, Usuario,
 )
 from .validar import Aviso
@@ -110,6 +111,9 @@ def _cuerpo(request):
 def _entro(request, sin_bloqueo, callado=False):
     if not request.user.is_authenticated:
         raise Aviso("Vuelve a entrar.", 401, "entrar")
+    # Duas abas dividem a mesma sessão: se noutra entrou outra pessoa, esta não age em nome dela.
+    if request.headers.get("X-Usuario") not in (None, str(request.user.pk)):
+        raise Aviso("En este navegador entró otra persona.", 401, "otro")
     if sin_bloqueo:
         return
     ahora, minutos = time.time(), request.user.empresa.minutos_bloqueo
@@ -372,7 +376,7 @@ def sincronizar(request, datos):
          "productos": [_ver_costo(u, p) for p in productos]}
     if u.rol != CONSULTA and datos.get("contactos"):
         r["contactos"] = list(Contacto.objects.filter(empresa_id=u.empresa_id, activo=True)
-                              .values("id", "nombre", "es_proveedor", "es_cliente")[:2000])
+                              .values("id", "nombre", "es_proveedor", "es_cliente")[:5000])
     # Criar, entregar ou anular um pendente sempre sobe a versão: sem versão nova, nada mudou aqui.
     if u.rol != CONSULTA and (completo or version > desde):
         r["abiertos"] = [_abierto(d, u) for d in _para_lista(_abiertos(u.empresa_id))]
@@ -436,13 +440,13 @@ def _ficha(request, p):
     total = {k: sum(s[k] for s in normales)
              for k in ("fisico", "reservado", "por_llegar", "vencido", "disponible")}
     salida30 = sum(s.pop("salida30") for s in stock)
-    neto = p.precio / (1 + e.iva / 100)
+    neto = p.precio / (1 + e.iva / 100)  # só para a margem
     d = {
         "id": p.pk, "sku": p.sku, "nombre": p.nombre, "categoria": p.categoria,
         "unidad": p.unidad, "precio": p.precio, "activo": p.activo, "costo": p.costo,
         "controla_lote": p.controla_lote, "lotes": listas.lotes(e.pk, p.pk) if p.controla_lote else [],
         "margen": round((neto - p.costo) / neto * 100) if neto and p.costo else None,
-        "valor": round(sum(s["fisico"] for s in stock) * p.costo),
+        "valor": v.redondear(sum(s["fisico"] for s in stock) * p.costo),
         "proveedor": {"id": p.proveedor.pk, "nombre": p.proveedor.nombre} if p.proveedor else None,
         "codigos": list(p.codigos.values("codigo", "factor")),
         "stock": stock, "total": total,
@@ -462,20 +466,10 @@ def ver_historial(request, datos, pk):
     return _con_mas([_ver_costo(request.user, f) for f in filas])
 
 
-def _mismo_codigo(codigo):
-    """UPC de 12 números e EAN de 13 com zero na frente são o mesmo. Cada leitor entrega de um jeito."""
-    if codigo.isascii() and codigo.isdigit():
-        if len(codigo) == 12:
-            return [codigo, "0" + codigo]
-        if len(codigo) == 13 and codigo[0] == "0":
-            return [codigo, codigo[1:]]
-    return [codigo]
-
-
 def ver_codigo(request, datos, codigo):
     e = request.user.empresa_id
     codigo = v.texto(codigo, "el código", 60, obligatorio=True)
-    c = Codigo.objects.filter(empresa_id=e, codigo__in=_mismo_codigo(codigo)).select_related("producto").first()
+    c = Codigo.objects.filter(empresa_id=e, codigo__in=v.mismo_codigo(codigo)).select_related("producto").first()
     p = c.producto if c else Producto.objects.filter(empresa_id=e, sku__iexact=codigo).first()
     if not p:
         raise Aviso(f"El código {codigo} no está registrado.", 404, "codigo_nuevo")
@@ -492,6 +486,12 @@ def _datos_producto(request, datos, p=None):
     c = {}
     if p is None or "nombre" in datos:
         c["nombre"] = v.texto(datos.get("nombre"), "el nombre", 160, obligatorio=True)
+        if not p or c["nombre"].lower() != p.nombre.lower():
+            # Dois iguais na lista ninguém distingue. E tentar de novo após um corte não cria outro.
+            otro = Producto.objects.filter(empresa_id=request.user.empresa_id, nombre__iexact=c["nombre"]).first()
+            if otro:
+                raise Aviso(f"Ya tienes {otro.nombre}{'' if otro.activo else ', desactivado'} (SKU {otro.sku}).",
+                            409, "repetido", producto=otro.pk)
     if "categoria" in datos:
         c["categoria"] = v.texto(datos["categoria"], "la categoría", 60)
     if "unidad" in datos:
@@ -511,6 +511,10 @@ def _datos_producto(request, datos, p=None):
         otro = otro.exclude(pk=p.pk if p else None).first()
         if otro:
             raise Aviso(f"Ese SKU ya es de {otro.nombre}.", 409)
+        ajeno = Codigo.objects.filter(empresa_id=request.user.empresa_id, codigo__in=v.mismo_codigo(c["sku"]))
+        ajeno = ajeno.exclude(producto=p).select_related("producto").first()
+        if ajeno:
+            raise Aviso(f"Ese SKU es un código de barra de {ajeno.producto.nombre}.", 409)
     if "controla_lote" in datos:
         c["controla_lote"] = v.si_no(datos["controla_lote"], "vencimiento")
         antes = p.controla_lote if p else False
@@ -528,13 +532,17 @@ def _guardar_codigos(request, p, crudos):
         if not codigo:
             continue
         factor = v.positivo(x.get("factor", 1), "la caja")
-        if codigo in nuevos:
+        if set(v.mismo_codigo(codigo)) & set(nuevos):
             raise Aviso(f"El código {codigo} está dos veces.")
         nuevos[codigo] = factor
     ajeno = (
-        Codigo.objects.filter(empresa_id=p.empresa_id, codigo__in=nuevos)
+        Codigo.objects.filter(empresa_id=p.empresa_id, codigo__in=[x for c in nuevos for x in v.mismo_codigo(c)])
         .exclude(producto=p).select_related("producto").first()
     )
+    for codigo in nuevos:
+        otro = Producto.objects.filter(empresa_id=p.empresa_id, sku__iexact=codigo).exclude(pk=p.pk).first()
+        if otro:
+            raise Aviso(f"El código {codigo} es el SKU de {otro.nombre}.", 409)
     if ajeno:
         raise Aviso(f"El código {ajeno.codigo} ya es de {ajeno.producto.nombre}.", 409, "codigo_ajeno",
                     producto=ajeno.producto_id)
@@ -589,6 +597,14 @@ def crear_producto(request, datos):
         _guardar_codigos(request, p, datos.get("codigos") or [])
         _guardar_lugar(request, p, datos)
         motor.tocar(empresa, [p.pk])
+        if v.numero(datos.get("stock") or 0, "cuántos hay"):
+            if p.controla_lote:
+                raise Aviso("Con vencimiento, lo que hay se registra con una entrada: pide el lote.")
+            motor.registrar(request.user, {
+                "uid": str(uuid.uuid4()), "tipo": "ENTRADA", "motivo": "SALDO_INICIAL",
+                "bodega": _bodega_actual(request, datos).pk,
+                "lineas": [{"producto": p.pk, "cantidad": datos["stock"], "costo": datos.get("costo")}]})
+            p.refresh_from_db()
     return _ficha(request, p), 201
 
 
@@ -603,6 +619,9 @@ def cambiar_producto(request, datos, pk):
             hay = Saldo.objects.filter(producto=p).exclude(cantidad=0).exists()
             if p.activo and not cambios["activo"] and hay:
                 raise Aviso("Todavía hay stock. Déjalo en cero antes de desactivarlo.", 409)
+            if p.activo and not cambios["activo"] and Linea.objects.filter(
+                    producto=p, documento__estado=Documento.PENDIENTE).exists():
+                raise Aviso("Está en un pedido, una compra o un conteo que sigue abierto.", 409)
         if cambios.get("unidad") == "UN" and p.unidad != "UN":
             if any(s.cantidad % 1 for s in Saldo.objects.filter(producto=p)):
                 raise Aviso("Hay stock con decimales. Ajústalo antes de pasar a unidades.", 409)
@@ -715,8 +734,8 @@ def _documento(request, d):
             "pedida": x.pedida, "danada": x.danada, "lotes": salio.get(x.producto_id, []),
             "devuelto": devuelto.get(x.producto_id, 0),
         }))
-    total = sum(round(x.hecha * x.precio) for x in d.lineas.all())
-    neto = round(total / (1 + u.empresa.iva / 100))
+    total = sum(v.redondear(x.hecha * x.precio) for x in d.lineas.all())
+    neto = v.redondear(total / (1 + u.empresa.iva / 100))
     r.update(
         nota=d.nota, lineas=lineas, uid=str(d.uid),
         origen=_enlace(d.origen), derivados=[_enlace(x) for x in d.derivados.order_by("id")],
@@ -726,7 +745,7 @@ def _documento(request, d):
         and any(x["devuelto"] < x["hecha"] for x in lineas),
     )
     if u.es_admin and d.tipo == Documento.ENTRADA:
-        r["neto_compra"] = round(sum(x.hecha * x.costo for x in d.lineas.all()))
+        r["neto_compra"] = sum(v.redondear(x.hecha * x.costo) for x in d.lineas.all())
     return r
 
 
@@ -768,7 +787,7 @@ def cambiar_documento(request, datos, pk):
 
 @solo(ADMIN, BODEGA)
 def anular_documento(request, datos, pk):
-    d = motor.anular(request.user, pk)
+    d = motor.anular(request.user, pk, datos.get("confirmar") is True)
     if _pendiente(d):  # não gera documento inverso: anota aqui quem anulou
         _anotar(request, "anulado", d)
     return _documento(request, d)
@@ -840,7 +859,7 @@ def revisar_conteo(request, datos, pk):
     d = conteo.buscar(u, pk)
     filas = conteo.diferencias(u.empresa, d)
     r = {**_conteo(d), "puede_cerrar": conteo.puede_cerrar(u),
-         "recontar": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad}
+         "recontar": [{"producto": x.producto_id, "nombre": x.producto.nombre, "unidad": x.producto.unidad, "motivo": otra}
                       for x, _, _, otra in filas if otra]}
     if not r["puede_cerrar"]:
         return r
@@ -854,7 +873,7 @@ def revisar_conteo(request, datos, pk):
         no_contados=len(faltan), ejemplos=[f["nombre"] for f in faltan[:200]],
     )
     if u.es_admin:
-        r["valor"] = round(sum(dif * x.producto.costo for x, _, dif, _ in filas))
+        r["valor"] = v.redondear(sum(dif * x.producto.costo for x, _, dif, _ in filas))
     return r
 
 
@@ -909,13 +928,16 @@ def ver_contactos(request, datos):
         c = c.filter(es_proveedor=True, activo=True)
     elif datos.get("tipo") == "cliente":
         c = c.filter(es_cliente=True, activo=True)
-    return {"filas": list(c.values(*CAMPOS_CONTACTO)[:1000])}
+    return {"filas": list(c.values(*CAMPOS_CONTACTO)[:5000])}
 
 
 def _datos_contacto(request, datos, c=None):
     r = {}
     if c is None or "nombre" in datos:
         r["nombre"] = v.texto(datos.get("nombre"), "el nombre", 120, obligatorio=True)
+        igual = Contacto.objects.filter(empresa_id=request.user.empresa_id, nombre__iexact=r["nombre"])
+        if (not c or c.nombre.lower() != r["nombre"].lower()) and igual.exists():
+            raise Aviso("Ya tienes un contacto con ese nombre.", 409)
     if "rut" in datos:
         r["rut"] = _rut(datos["rut"])
         otro = Contacto.objects.filter(empresa_id=request.user.empresa_id, rut=r["rut"])
@@ -993,6 +1015,8 @@ def cambiar_bodega(request, datos, pk):
                 raise Aviso("Esta bodega la usa el sistema para lo que llega dañado.")
             if Saldo.objects.filter(bodega=b).exclude(cantidad=0).exists():
                 raise Aviso("Todavía hay stock en esta bodega.", 409)
+            if Documento.objects.filter(bodega=b, estado=Documento.PENDIENTE).exists():
+                raise Aviso("Todavía hay pedidos, compras o un conteo abiertos en esta bodega.", 409)
             otras = Bodega.objects.filter(empresa_id=b.empresa_id, activa=True, tipo=Bodega.NORMAL)
             if not otras.exclude(pk=b.pk).exists():
                 raise Aviso("Necesitas al menos una bodega activa.")

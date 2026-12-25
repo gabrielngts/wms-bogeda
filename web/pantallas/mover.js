@@ -1,7 +1,7 @@
 // Entrada, saída e traslado: ler produtos, acertar quantidades e registrar. Ou deixar pendente.
 import {
   api, campo, corta, cuando, dialogo, elegir, esAdmin, estado, etiquetaLotes, Falla, formulario, h, icono, leer, letrero, medida, MOTIVO,
-  num, numero, pesos, pregunta, red, tituloDoc, uuid, varios,
+  num, numero, ocupado, pesos, pregunta, red, tituloDoc, uuid, varios,
 } from '../piezas.js';
 import { ahora, ciclo, deAqui, encolar, hoy, local, separarCodigo } from '../local.js';
 import { ir } from '../app.js';
@@ -193,6 +193,7 @@ export async function mover({ arg: tipo, q }) {
       if (falta) notas.push(x.disponible > 0 ? `solo quedan ${num(x.disponible)}` : 'no queda');
       else if (traslado && Number(b.de)) notas.push(`quedan ${num(Math.max(0, resta))} en ${nombreDe(origen())}`);
       if (entra && esAdmin() && !x.costo && !x.actual) notas.push('sin costo no se puede calcular el margen');
+      if (b.motivo === 'VENTA' && !x.precio) notas.push('sin precio');
       aviso.textContent = notas.join(' · ');
       aviso.classList.toggle('rojo', falta || (entra && esAdmin() && !x.costo && !x.actual));
       if (x.controla_lote && !entra) {
@@ -262,6 +263,8 @@ export async function mover({ arg: tipo, q }) {
     if (traslado && !(Number(b.de) && Number(b.a) && Number(b.de) !== Number(b.a))) return mal('Elige dos bodegas distintas.', zona.querySelector('.ruta select'));
     const mala = b.lineas.find((x) => !(x.cantidad > 0) || Number.isNaN(entra ? x.costo : x.precio));
     if (mala) return mal(`Revisa los números de ${mala.nombre}.`, nodos.get(mala).querySelector('input'));
+    const sinPrecio = b.motivo === 'VENTA' && b.lineas.find((x) => x.precio === null);
+    if (sinPrecio) return mal(`Falta el precio de ${sinPrecio.nombre}. Si es un regalo, escribe 0.`, nodos.get(sinPrecio).querySelector('.dinero input'));
     const sinLote = entra && !pendiente && b.lineas.find((x) => x.controla_lote && !x.lote?.trim() && !x.vencimiento);
     if (sinLote) return mal(`Falta el lote o el vencimiento de ${sinLote.nombre}.`, nodos.get(sinLote).querySelector('.lote-linea input'));
     if (pendiente && b.motivo === 'VENTA' && !Number(b.contacto)) return mal('Elige el cliente del pedido.', cajaContacto.querySelector('select'));
@@ -290,7 +293,8 @@ export async function mover({ arg: tipo, q }) {
         return;
       }
     }
-    enviando = btn.disabled = btnPendiente.disabled = zona.inert = true;
+    enviando = btnPendiente.disabled = zona.inert = true;
+    ocupado(btn, true);
     const datos = {
       uid: b.uid, tipo: tipo.toUpperCase(), motivo: b.motivo, bodega: origen(), ...(traslado && { destino: Number(b.a) }),
       contacto: Number(b.contacto) || null, externo: b.externo, nota: cajaNota.firstChild ? b.nota : '', ...extra,
@@ -311,7 +315,8 @@ export async function mover({ arg: tipo, q }) {
       error = e;
     } finally {
       // Solta a tela antes de qualquer pergunta: o que se digita logo depois não pode se perder.
-      enviando = btn.disabled = btnPendiente.disabled = zona.inert = false;
+      enviando = btnPendiente.disabled = zona.inert = false;
+      ocupado(btn, false);
       if (matchMedia('(pointer: fine)').matches) lector.enfocar();
     }
     if (error?.estado === 0 && local.guarda && local.listo) { await sinSenal(datos); return; }
@@ -424,6 +429,13 @@ export async function mover({ arg: tipo, q }) {
     return undefined;
   };
   addEventListener('keydown', tecla);
+  // Outra aba registrou ou descartou a sua lista e limpou o rascunho, que é um só por aparelho.
+  const alGuardar = (ev) => {
+    if (!zona.isConnected) { removeEventListener('storage', alGuardar); return; }
+    if (ev.key !== llave(tipo) || ev.newValue !== null || !b.lineas.length) return;
+    if (JSON.parse(ev.oldValue)?.uid === b.uid) vaciar(); else guardar();
+  };
+  addEventListener('storage', alGuardar);
 
   b.lineas.forEach((x) => lista.append(linea(x)));
   await segunMotivo();

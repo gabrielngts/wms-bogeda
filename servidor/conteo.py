@@ -70,18 +70,20 @@ def contar(usuario, pk, datos):
         motor.turno(usuario)
         doc = buscar(usuario, pk)
         lineas = {x.producto_id: x for x in doc.lineas.select_related("contado_por")}
+        viejas = {x.producto_id for x, _, _, otra in diferencias(doc.empresa, doc) if otra == "cambio"} \
+            if any(x.get("segunda") is True for x in crudas) else set()
         respuesta = []
         for cruda in crudas:
             r = {"producto": cruda.get("producto") if isinstance(cruda.get("producto"), int) else None}
             try:
-                r.update(_contar_uno(usuario, doc, lineas, cruda))
+                r.update(_contar_uno(usuario, doc, lineas, cruda, viejas))
             except Aviso as a:
                 r.update(estado="error", texto=a.texto)
             respuesta.append(r)
     return respuesta
 
 
-def _contar_uno(usuario, doc, lineas, cruda):
+def _contar_uno(usuario, doc, lineas, cruda, viejas):
     p = Producto.objects.filter(
         empresa_id=doc.empresa_id, pk=v.entero(cruda.get("producto"), "el producto")
     ).first()
@@ -108,7 +110,7 @@ def _contar_uno(usuario, doc, lineas, cruda):
         return {"estado": "ok", "cantidad": n}  # reenvio
     # `previa` é o que o aparelho sabia. Se não bate, outra pessoa contou no meio: quem decide é gente.
     # Na segunda contagem isso só importa se alguém já fez a segunda antes.
-    if not repite or x.segunda is not None:
+    if (not repite or x.segunda is not None) and p.pk not in viejas:
         previa = None if cruda.get("previa") is None else v.numero(cruda["previa"], p.nombre)
         if previa != contado(x):
             return {"estado": "ya_contado", "cantidad": contado(x), "quien": x.contado_por.nombre}
@@ -122,12 +124,17 @@ def _contar_uno(usuario, doc, lineas, cruda):
 
 
 def diferencias(empresa, doc):
-    """Cada linha com o saldo que o sistema tinha na hora em que ela foi contada."""
-    sistema = listas.sistema_en_conteo(doc)
-    r = []
+    """Cada linha com o saldo que o sistema tinha na hora em que ela foi contada.
+
+    O último valor diz por que é preciso contar de novo: «tolerancia» ou «cambio». Quem ajusta ou anula
+    depois da contagem corrige o passado, e o número contado já não serve para comparar.
+    """
+    sistema, r = listas.sistema_en_conteo(doc), []
     for x in doc.lineas.select_related("producto", "contado_por"):
-        dif = contado(x) - sistema[x.pk]
-        r.append((x, sistema[x.pk], dif, x.segunda is None and abs(dif) > empresa.tolerancia_conteo))
+        habia, corregido = sistema[x.pk]
+        dif = contado(x) - habia
+        pasa = x.segunda is None and abs(dif) > empresa.tolerancia_conteo
+        r.append((x, habia, dif, "cambio" if corregido else "tolerancia" if pasa else ""))
     return r
 
 
@@ -179,7 +186,7 @@ def _en_cero(usuario, doc, faltan):
     nuevas = Linea.objects.bulk_create(
         Linea(documento=doc, producto=productos[f["id"]], hecha=0, contado_en=ahora, contado_por=usuario)
         for f in faltan)
-    return [(x, f["saldo"], -f["saldo"], False) for x, f in zip(nuevas, faltan)]
+    return [(x, f["saldo"], -f["saldo"], "") for x, f in zip(nuevas, faltan)]
 
 
 def _ajustar(empresa, usuario, conteo, cambios):

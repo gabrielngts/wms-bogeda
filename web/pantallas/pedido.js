@@ -1,7 +1,7 @@
 // Um pendente aberto: preparar o pedido de um cliente ou receber uma compra. O progresso fica no aparelho.
 import {
   api, avisar, cabeza, campo, corta, cuando, diaSolo, dialogo, estado, Falla, h, icono, intentar, letrero, medida, num, numero,
-  pregunta, red, tituloDoc, uuid, varios,
+  ocupado, pregunta, red, tituloDoc, uuid, varios,
 } from '../piezas.js';
 import { ahora, ciclo, deAqui, encolar, enColaDe, hoy, local, separarCodigo } from '../local.js';
 import { enBodegaDe, ir, repintar } from '../app.js';
@@ -185,7 +185,8 @@ export function preparar(d, q) {
       ...extra, resto, externo: b.externo,
       lineas: van.map((x) => ({ producto: x.id, hecha: x.hecha, ...(entra && { danada: x.danada || 0, lote: x.lote, vencimiento: x.vencimiento || null }) })),
     };
-    enviando = btn.disabled = zona.inert = true;
+    enviando = zona.inert = true;
+    ocupado(btn, true);
     let error;
     try {
       if (red.sinSenal || local.cola.some((x) => x.estado === 'espera')) await ciclo();
@@ -199,7 +200,8 @@ export function preparar(d, q) {
       if (!(e instanceof Falla)) throw e;
       error = e;
     } finally {
-      enviando = btn.disabled = zona.inert = false;
+      enviando = zona.inert = false;
+      ocupado(btn, false);
     }
     if (error) await fallo(error, datos, { ...extra, resto });
   }

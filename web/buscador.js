@@ -1,6 +1,6 @@
 // Um campo só para leitor e busca. O leitor USB ou Bluetooth digita o código e aperta Enter.
 import { api, dialogo, enBodega, Falla, avisar, h, icono, letrero, mueve, num, numero, campo, intentar, red } from './piezas.js';
-import { escanear, hayCamara } from './camara.js';
+import { escanear, hayCamara, sonar } from './camara.js';
 import { buscarAqui, ciclo, local, porCodigo } from './local.js';
 
 /**
@@ -13,7 +13,7 @@ import { buscarAqui, ciclo, local, porCodigo } from './local.js';
 export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su código', soloLista = false, seguido = false, ciego = false, sinRegistro }) {
   const cola = [];
   let trabajando = false, espera, turno = 0, filas = [], marcada = -1;
-  const lista = h('ul.sugerencias', { hidden: true, role: 'listbox' });
+  const lista = h('ul.sugerencias', { hidden: true, role: 'listbox', 'aria-label': 'Productos encontrados' });
   const input = h('input', {
     type: 'search', placeholder: texto, 'aria-label': texto, autocomplete: 'off', enterKeyHint: 'search',
     data: { lector: '' }, autocapitalize: 'off', spellcheck: false,
@@ -144,12 +144,21 @@ export function buscador({ alElegir, crear, texto = 'Busca un producto o lee su 
 
   async function codigoNuevo(q) {
     if (!mueve()) return avisar(`No encontré «${q}».`, true);
+    sonar(false);
+    const otros = h('p.nota', { hidden: true });
+    // Quem escaneia não olhou a tela e já leu o seguinte: entra na fila, não se perde.
+    const alLeer = (codigo) => {
+      cola.push(codigo);
+      otros.textContent = `${cola.length === 1 ? 'Leíste otro producto: se agrega' : `Leíste ${num(cola.length)} más: se agregan`} al cerrar esto.`;
+      otros.hidden = false;
+    };
     const que = await dialogo('Código nuevo', (listo) => [
-      h('p', null, `«${q}» no está registrado.`),
+      h('p', null, `«${q}» no está registrado.`), otros,
       h('div.pila', null,
         h('button.principal', { type: 'button', onclick: () => listo('crear') }, 'Crear producto'),
         h('button', { type: 'button', onclick: () => listo('sumar') }, 'Agregarlo a uno que ya existe')),
-    ]);
+    ], alLeer);
+    if (cola.length) setTimeout(trabajar); // pela câmera a fila não está andando
     if (que === 'crear') return crear(q);
     if (que !== 'sumar') return undefined;
     const r = await agregarCodigo(q);
