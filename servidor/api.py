@@ -1,0 +1,885 @@
+"""Os endereços do app. Aqui se lê o pedido, se confere permissão e se monta a resposta.
+Regra de estoque fica em motor.py; SQL de leitura fica em listas.py."""
+import json
+import mimetypes
+import time
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
+from django.urls import path
+from django.utils import timezone
+
+from . import listas, motor, rut
+from . import validar as v
+from .models import (
+    Bodega, Codigo, Contacto, Documento, Empresa, Movimiento, Producto, ProductoBodega,
+    Registro, Saldo, Usuario,
+)
+from .validar import Aviso
+
+ADMIN, BODEGA, CONSULTA = Usuario.ADMIN, Usuario.BODEGA, Usuario.CONSULTA
+PAGINA = 50
+
+
+# ---------------------------------------------------------------- base
+
+
+class _Json(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Decimal):
+            return int(o) if o == o.to_integral_value() else float(o)
+        if isinstance(o, datetime):
+            return timezone.localtime(o).isoformat(timespec="seconds")
+        if hasattr(o, "isoformat"):
+            return o.isoformat()
+        return super().default(o)
+
+
+def _json(datos, estado=200):
+    r = JsonResponse(datos, encoder=_Json, status=estado)
+    r["Cache-Control"] = "no-store"
+    return r
+
+
+def solo(*roles, abierta=False, sin_bloqueo=False):
+    """Quem pode usar o endereço. Sem este decorador, qualquer usuário que entrou."""
+
+    def marca(f):
+        f.roles, f.abierta, f.sin_bloqueo = roles, abierta, sin_bloqueo
+        return f
+
+    return marca
+
+
+def ruta(**metodos):
+    def vista(request, **kw):
+        f = metodos.get(request.method)
+        if not f:
+            return _json({"error": "Método no permitido."}, 405)
+        try:
+            if not getattr(f, "abierta", False):
+                _entro(request, getattr(f, "sin_bloqueo", False))
+                roles = getattr(f, "roles", ())
+                if roles and request.user.rol not in roles:
+                    raise Aviso("No tienes permiso para hacer esto.", 403)
+            datos = request.GET if request.method == "GET" else _cuerpo(request)
+            r = f(request, datos, **kw)
+        except Aviso as a:
+            return _json({"error": a.texto, "codigo": a.codigo, **a.datos}, a.estado)
+        except IntegrityError:
+            # Dois pedidos iguais no mesmo instante: o banco segurou o segundo.
+            return _json({"error": "Alguien guardó lo mismo recién. Recarga y revisa.", "codigo": "choque"}, 409)
+        return _json(*r) if isinstance(r, tuple) else _json(r)
+
+    return vista
+
+
+def _cuerpo(request):
+    try:
+        datos = json.loads(request.body or b"{}")
+        json.dumps(datos, ensure_ascii=False).encode()  # metade de emoji não é texto válido
+    except ValueError:
+        datos = None
+    if not isinstance(datos, dict):
+        raise Aviso("No se entendió el pedido.")
+    return datos
+
+
+def _entro(request, sin_bloqueo):
+    if not request.user.is_authenticated:
+        raise Aviso("Vuelve a entrar.", 401, "entrar")
+    if sin_bloqueo:
+        return
+    ahora, minutos = time.time(), request.user.empresa.minutos_bloqueo
+    visto = request.session.get("visto", 0)
+    if minutos and ahora - visto > minutos * 60:
+        raise Aviso("La sesión está bloqueada.", 423, "pin", tiene_pin=bool(request.user.pin))
+    if ahora - visto > 30:
+        request.session["visto"] = ahora
+
+
+def _mio(modelo, request, pk, que):
+    """Busca só dentro da empresa de quem pede. De outra empresa, não existe."""
+    obj = modelo.objects.filter(empresa_id=request.user.empresa_id, pk=pk).first()
+    if not obj:
+        raise Aviso(f"{que} no existe.", 404)
+    return obj
+
+
+def _anotar(request, accion, obj, antes=None, despues=None):
+    Registro.objects.create(
+        empresa_id=request.user.empresa_id, usuario=request.user, accion=accion,
+        objeto=obj._meta.db_table, objeto_id=obj.pk, antes=antes, despues=despues,
+    )
+
+
+def _cambiar(request, obj, cambios):
+    """Aplica o que mudou e guarda o antes e o depois."""
+    antes = {k: getattr(obj, k) for k in cambios if getattr(obj, k) != cambios[k]}
+    if not antes:
+        return
+    for k in antes:
+        setattr(obj, k, cambios[k])
+    obj.save(update_fields=list(antes))
+    limpio = lambda d: json.loads(json.dumps(d, cls=_Json))  # noqa: E731
+    _anotar(request, "cambio", obj, limpio(antes), limpio({k: cambios[k] for k in antes}))
+
+
+def _pagina(datos):
+    n = v.entero(datos.get("pagina") or 0, "la página")
+    if n > 10000:
+        raise Aviso("Esa página no existe.", 404)
+    return n * PAGINA
+
+
+def _con_mas(filas):
+    return {"filas": filas[:PAGINA], "hay_mas": len(filas) > PAGINA}
+
+
+def _rut(valor):
+    valor = v.texto(valor, "el RUT", 20)
+    if not valor:
+        return ""
+    try:
+        return rut.normalizar(valor)
+    except ValueError:
+        raise Aviso("Ese RUT no es válido. Revisa el dígito final.") from None
+
+
+def _correo(valor):
+    valor = v.texto(valor, "el correo", 254, obligatorio=True).lower()
+    try:
+        validate_email(valor)
+    except ValidationError:
+        raise Aviso("Ese correo no es válido.") from None
+    return valor
+
+
+def _clave_nueva(valor, usuario):
+    if not isinstance(valor, str):
+        raise Aviso("Falta la clave.")
+    try:
+        validate_password(valor, usuario)
+    except ValidationError as e:
+        raise Aviso(" ".join(e.messages)) from None
+    return valor
+
+
+def sin_csrf(request, reason=""):
+    return _json({"error": "La página quedó vieja. Recárgala y prueba de nuevo.", "codigo": "csrf"}, 403)
+
+
+# ---------------------------------------------------------------- sessão
+
+
+def _yo(request):
+    get_token(request)
+    u = request.user
+    if not u.is_authenticated:
+        return {"usuario": None}
+    e = u.empresa
+    return {
+        "usuario": {"id": u.pk, "nombre": u.nombre, "email": u.email, "rol": u.rol,
+                    "tiene_pin": bool(u.pin)},
+        "empresa": {"nombre": e.nombre, "iva": e.iva, "minutos_bloqueo": e.minutos_bloqueo,
+                    "vende_sin_stock": e.vende_sin_stock,
+                    "puede_ajustar": u.es_admin or (u.rol == BODEGA and e.bodega_ajusta)},
+        "bodegas": list(
+            Bodega.objects.filter(empresa=e, activa=True, tipo=Bodega.NORMAL).values("id", "nombre")
+        ),
+    }
+
+
+@solo(abierta=True)
+def yo(request, datos):
+    if request.user.is_authenticated:
+        _entro(request, False)
+    return _yo(request)
+
+
+FALLOS, ESPERA = 5, timedelta(minutes=15)
+
+
+def _demasiados_fallos(usuario):
+    intentos = Registro.objects.filter(objeto="usuario", objeto_id=usuario.pk)
+    ultimo = intentos.filter(accion="ingreso").order_by("-id").first()
+    fallos = intentos.filter(accion="ingreso_fallido", fecha__gt=timezone.now() - ESPERA)
+    if ultimo:
+        fallos = fallos.filter(id__gt=ultimo.pk)
+    return fallos.count() >= FALLOS
+
+
+def _abrir(request, usuario):
+    login(request, usuario, backend="django.contrib.auth.backends.ModelBackend")
+    request.session["visto"] = time.time()
+    request.session["pin_malos"] = 0
+    _anotar(request, "ingreso", usuario)
+
+
+@solo(abierta=True)
+def entrar(request, datos):
+    email = v.texto(datos.get("email"), "el correo", 254, obligatorio=True).lower()
+    clave = datos.get("clave")
+    if not isinstance(clave, str) or not clave or len(clave) > 200:
+        raise Aviso("Falta la clave.")
+    conocido = Usuario.objects.filter(email=email).first()
+    if conocido and _demasiados_fallos(conocido):
+        raise Aviso("Demasiados intentos. Espera 15 minutos.", 429)
+    usuario = authenticate(request, username=email, password=clave)
+    if not usuario:
+        if conocido:
+            Registro.objects.create(empresa_id=conocido.empresa_id, accion="ingreso_fallido",
+                                    objeto="usuario", objeto_id=conocido.pk)
+        raise Aviso("Correo o clave incorrectos.", 400)
+    _abrir(request, usuario)
+    return _yo(request)
+
+
+@solo(abierta=True)
+def salir(request, datos):
+    logout(request)
+    return _yo(request)
+
+
+@solo(abierta=True)
+def crear_cuenta(request, datos):
+    empresa = Empresa(nombre=v.texto(datos.get("empresa"), "el nombre del negocio", 120, True))
+    usuario = Usuario(nombre=v.texto(datos.get("nombre"), "tu nombre", 80, True),
+                      email=_correo(datos.get("email")), rol=ADMIN)
+    usuario.set_password(_clave_nueva(datos.get("clave"), usuario))
+    if Usuario.objects.filter(email=usuario.email).exists():
+        raise Aviso("Ese correo ya tiene una cuenta.", 409)
+    with transaction.atomic():
+        empresa.save()
+        usuario.empresa = empresa
+        usuario.save()
+        Bodega.objects.create(empresa=empresa, nombre="Central")
+        Bodega.objects.create(empresa=empresa, nombre="Dañados", tipo=Bodega.DANADOS)
+        _abrir(request, usuario)
+    return _yo(request), 201
+
+
+@solo(sin_bloqueo=True)
+def desbloquear(request, datos):
+    u, pin, clave = request.user, datos.get("pin"), datos.get("clave")
+    bien = (isinstance(pin, str) and u.pin and check_password(pin, u.pin)) or (
+        isinstance(clave, str) and u.check_password(clave)
+    )
+    if not bien:
+        malos = request.session.get("pin_malos", 0) + 1
+        request.session["pin_malos"] = malos
+        if malos >= FALLOS:
+            logout(request)
+            raise Aviso("Demasiados intentos. Entra con tu correo.", 401, "entrar")
+        raise Aviso("No coincide. Prueba de nuevo.")
+    request.session["pin_malos"] = 0
+    request.session["visto"] = time.time()
+    return _yo(request)
+
+
+def cambiar_yo(request, datos):
+    u = request.user
+    if "pin" in datos:
+        pin = datos["pin"]
+        if not isinstance(pin, str) or not (pin.isascii() and pin.isdigit() and len(pin) == 4):
+            raise Aviso("El PIN son 4 números.")
+        u.pin = make_password(pin)
+        u.save(update_fields=["pin"])
+    if "clave_nueva" in datos:
+        if not isinstance(datos.get("clave"), str) or not u.check_password(datos["clave"]):
+            raise Aviso("La clave actual no coincide.")
+        u.set_password(_clave_nueva(datos["clave_nueva"], u))
+        u.save(update_fields=["password"])
+        update_session_auth_hash(request, u)
+        _anotar(request, "clave", u)
+    return _yo(request)
+
+
+# ---------------------------------------------------------------- inicio
+
+
+def _bodega_actual(request, datos):
+    normales = Bodega.objects.filter(
+        empresa_id=request.user.empresa_id, activa=True, tipo=Bodega.NORMAL
+    )
+    if datos.get("bodega"):
+        normales = normales.filter(pk=v.entero(datos["bodega"], "la bodega"))
+    b = normales.first()
+    if not b:
+        raise Aviso("Esa bodega no existe.", 404)
+    return b
+
+
+def inicio(request, datos):
+    b = _bodega_actual(request, datos)
+    r = listas.pendientes(b.empresa_id, b.pk)
+    r["ultimos"] = []
+    if request.user.rol != CONSULTA:
+        docs = Documento.objects.filter(empresa_id=b.empresa_id).exclude(motivo="ANULACION")
+        r["ultimos"] = [_fila_doc(d, request.user) for d in _para_lista(docs)[:5]]
+    return r
+
+
+# ---------------------------------------------------------------- productos
+
+
+def _ver_costo(usuario, d):
+    """Só o admin recebe custo. Quem não pode nem vê o campo na resposta."""
+    if not usuario.es_admin:
+        for campo in ("costo", "margen", "valor"):
+            d.pop(campo, None)
+    return d
+
+
+def ver_productos(request, datos):
+    b = _bodega_actual(request, datos)
+    q = v.texto(datos.get("q"), "la búsqueda", 80)
+    filas = listas.productos(b.empresa_id, b.pk, q, datos.get("filtro", ""), PAGINA + 1, _pagina(datos))
+    return _con_mas([_ver_costo(request.user, f) for f in filas])
+
+
+def _ficha(request, p):
+    e, u = request.user.empresa, request.user
+    stock = listas.stock(e.pk, p.pk)
+    normales = [s for s in stock if s["tipo"] == Bodega.NORMAL]
+    total = {k: sum(s[k] for s in normales)
+             for k in ("fisico", "reservado", "por_llegar", "vencido", "disponible")}
+    salida30 = sum(s.pop("salida30") for s in stock)
+    neto = p.precio / (1 + e.iva / 100)
+    d = {
+        "id": p.pk, "sku": p.sku, "nombre": p.nombre, "categoria": p.categoria,
+        "unidad": p.unidad, "precio": p.precio, "activo": p.activo, "costo": p.costo,
+        "margen": round((neto - p.costo) / neto * 100) if neto and p.costo else None,
+        "valor": round(sum(s["fisico"] for s in stock) * p.costo),
+        "proveedor": {"id": p.proveedor.pk, "nombre": p.proveedor.nombre} if p.proveedor else None,
+        "codigos": list(p.codigos.values("codigo", "factor")),
+        "stock": stock, "total": total,
+        "dias": int(total["disponible"] / (salida30 / 30))
+        if salida30 > 0 and total["disponible"] > 0 else None,
+    }
+    return _ver_costo(u, d)
+
+
+def ver_producto(request, datos, pk):
+    return _ficha(request, _mio(Producto, request, pk, "Ese producto"))
+
+
+def ver_historial(request, datos, pk):
+    p = _mio(Producto, request, pk, "Ese producto")
+    filas = listas.historial(p.empresa_id, p.pk, PAGINA + 1, _pagina(datos))
+    return _con_mas([_ver_costo(request.user, f) for f in filas])
+
+
+def ver_codigo(request, datos, codigo):
+    e = request.user.empresa_id
+    codigo = v.texto(codigo, "el código", 60, obligatorio=True)
+    c = Codigo.objects.filter(empresa_id=e, codigo=codigo).select_related("producto").first()
+    p = c.producto if c else Producto.objects.filter(empresa_id=e, sku__iexact=codigo).first()
+    if not p:
+        raise Aviso(f"El código {codigo} no está registrado.", 404, "codigo_nuevo")
+    b = _bodega_actual(request, datos)
+    s = next(x for x in listas.stock(e, p.pk) if x["bodega"] == b.pk)
+    return _ver_costo(request.user, {
+        "id": p.pk, "nombre": p.nombre, "sku": p.sku, "unidad": p.unidad, "precio": p.precio,
+        "activo": p.activo, "costo": p.costo, "disponible": s["disponible"],
+        "ubicacion": s["ubicacion"], "factor": c.factor if c else 1,
+    })
+
+
+def _datos_producto(request, datos, p=None):
+    c = {}
+    if p is None or "nombre" in datos:
+        c["nombre"] = v.texto(datos.get("nombre"), "el nombre", 160, obligatorio=True)
+    if "categoria" in datos:
+        c["categoria"] = v.texto(datos["categoria"], "la categoría", 60)
+    if "unidad" in datos:
+        c["unidad"] = v.opcion(datos["unidad"], Producto.UNIDADES, "Elige cómo se mide el producto.")
+    if "precio" in datos:
+        c["precio"] = v.pesos(datos["precio"] or 0, "el precio")
+        if not request.user.es_admin and c["precio"] != (p.precio if p else 0):
+            raise Aviso("Solo el administrador puede cambiar precios.", 403)
+    if "proveedor" in datos:
+        c["proveedor"] = (
+            _mio(Contacto, request, v.entero(datos["proveedor"], "el proveedor"), "Ese proveedor")
+            if datos["proveedor"] else None
+        )
+    if "sku" in datos and (datos["sku"] or p):
+        c["sku"] = v.texto(datos["sku"], "el SKU", 40, obligatorio=True)
+        otro = Producto.objects.filter(empresa_id=request.user.empresa_id, sku__iexact=c["sku"])
+        otro = otro.exclude(pk=p.pk if p else None).first()
+        if otro:
+            raise Aviso(f"Ese SKU ya es de {otro.nombre}.", 409)
+    return c
+
+
+def _guardar_codigos(request, p, crudos):
+    nuevos = {}
+    for x in v.lista(crudos, "códigos", 30):
+        codigo = v.texto(x.get("codigo"), "el código", 60)
+        if not codigo:
+            continue
+        factor = v.positivo(x.get("factor", 1), "la caja")
+        if codigo in nuevos:
+            raise Aviso(f"El código {codigo} está dos veces.")
+        nuevos[codigo] = factor
+    ajeno = (
+        Codigo.objects.filter(empresa_id=p.empresa_id, codigo__in=nuevos)
+        .exclude(producto=p).select_related("producto").first()
+    )
+    if ajeno:
+        raise Aviso(f"El código {ajeno.codigo} ya es de {ajeno.producto.nombre}.", 409, "codigo_ajeno",
+                    producto=ajeno.producto_id)
+    actuales = {c.codigo: c.factor for c in p.codigos.all()}
+    if actuales == nuevos:
+        return
+    p.codigos.all().delete()
+    Codigo.objects.bulk_create(
+        Codigo(empresa_id=p.empresa_id, producto=p, codigo=c, factor=f) for c, f in nuevos.items()
+    )
+    if actuales:
+        _anotar(request, "codigos", p, {k: str(x) for k, x in actuales.items()},
+                {k: str(x) for k, x in nuevos.items()})
+
+
+def _guardar_lugar(request, p, datos):
+    """Local, mínimo e máximo valem para uma bodega."""
+    if not any(k in datos for k in ("ubicacion", "minimo", "maximo")):
+        return
+    b = _bodega_actual(request, datos)
+    lugar = ProductoBodega.objects.filter(producto=p, bodega=b).first() or ProductoBodega(
+        producto=p, bodega=b)
+    if "ubicacion" in datos:
+        lugar.ubicacion = v.texto(datos["ubicacion"], "la ubicación", 40)
+    if "minimo" in datos:
+        lugar.minimo = v.numero(datos["minimo"] or 0, "el mínimo")
+    if "maximo" in datos:
+        lugar.maximo = v.numero(datos["maximo"] or 0, "el máximo")
+    if lugar.maximo and lugar.maximo < lugar.minimo:
+        raise Aviso("El máximo no puede ser menor que el mínimo.")
+    ProductoBodega.objects.update_or_create(
+        producto=p, bodega=b,
+        defaults={"ubicacion": lugar.ubicacion, "minimo": lugar.minimo, "maximo": lugar.maximo},
+    )
+
+
+def _sku_libre(empresa_id):
+    n = Producto.objects.filter(empresa_id=empresa_id).count() + 1
+    while Producto.objects.filter(empresa_id=empresa_id, sku=f"P{n:04d}").exists():
+        n += 1
+    return f"P{n:04d}"
+
+
+@solo(ADMIN, BODEGA)
+def crear_producto(request, datos):
+    with transaction.atomic():
+        empresa = Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        cambios = _datos_producto(request, datos)
+        p = Producto(empresa=empresa, **cambios)
+        p.sku = p.sku or _sku_libre(empresa.pk)
+        p.save()
+        _guardar_codigos(request, p, datos.get("codigos") or [])
+        _guardar_lugar(request, p, datos)
+    return _ficha(request, p), 201
+
+
+@solo(ADMIN, BODEGA)
+def cambiar_producto(request, datos, pk):
+    with transaction.atomic():
+        Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        p = _mio(Producto, request, pk, "Ese producto")
+        cambios = _datos_producto(request, datos, p)
+        if "activo" in datos:
+            cambios["activo"] = v.si_no(datos["activo"], "activo")
+            hay = Saldo.objects.filter(producto=p).exclude(cantidad=0).exists()
+            if p.activo and not cambios["activo"] and hay:
+                raise Aviso("Todavía hay stock. Déjalo en cero antes de desactivarlo.", 409)
+        if cambios.get("unidad") == "UN" and p.unidad != "UN":
+            if any(s.cantidad % 1 for s in Saldo.objects.filter(producto=p)):
+                raise Aviso("Hay stock con decimales. Ajústalo antes de pasar a unidades.", 409)
+        _cambiar(request, p, cambios)
+        if "codigos" in datos:
+            _guardar_codigos(request, p, datos["codigos"] or [])
+        _guardar_lugar(request, p, datos)
+    return _ficha(request, p)
+
+
+def ver_categorias(request, datos):
+    return {"filas": list(
+        Producto.objects.filter(empresa_id=request.user.empresa_id).exclude(categoria="")
+        .order_by("categoria").values_list("categoria", flat=True).distinct()
+    )}
+
+
+# ---------------------------------------------------------------- documentos
+
+
+def _para_lista(docs):
+    return docs.select_related("bodega", "contacto", "creado_por").prefetch_related("lineas__producto")
+
+
+def _fila_doc(d, usuario):
+    lineas = list(d.lineas.all())
+    signo = {"ENTRADA": 1, "SALIDA": -1}.get(d.tipo)
+    if signo:
+        cantidad = signo * sum(x.hecha for x in lineas)
+    elif d.motivo == "ANULACION":
+        cantidad = None
+    else:
+        cantidad = sum(x.hecha - (x.sistema or 0) for x in lineas)
+    return {
+        "id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero, "estado": d.estado,
+        "fecha": d.fecha, "bodega": d.bodega.nombre, "externo": d.externo, "revisar": d.revisar,
+        "contacto": d.contacto.nombre if d.contacto else None, "quien": d.creado_por.nombre,
+        "cantidad": cantidad, "productos": len(lineas),
+        "resumen": lineas[0].producto.nombre if len(lineas) == 1 else None,
+    }
+
+
+@solo(ADMIN, BODEGA)
+def ver_documentos(request, datos):
+    docs = Documento.objects.filter(empresa_id=request.user.empresa_id)
+    if datos.get("filtro") == "revisar":
+        docs = docs.filter(revisar=True)
+    if datos.get("tipo") in ("ENTRADA", "SALIDA", "AJUSTE"):
+        docs = docs.filter(tipo=datos["tipo"])
+    q = v.texto(datos.get("q"), "la búsqueda", 60)
+    if q:
+        busca = Q(contacto__nombre__icontains=q) | Q(externo__icontains=q) | Q(nota__icontains=q)
+        if q.isascii() and q.isdigit() and len(q) < 12:
+            busca |= Q(numero=int(q))
+        docs = docs.filter(busca)
+    salto = _pagina(datos)
+    filas = _para_lista(docs.order_by("-fecha", "-id"))[salto:salto + PAGINA + 1]
+    return _con_mas([_fila_doc(d, request.user) for d in filas])
+
+
+def _documento(request, d):
+    u = request.user
+    d = Documento.objects.select_related("bodega", "contacto", "creado_por", "origen").get(pk=d.pk)
+    r = _fila_doc(d, u)
+    devuelto = dict(
+        Movimiento.objects.filter(documento__origen=d, documento__motivo="DEVOLUCION",
+                                  documento__estado=Documento.CERRADO)
+        .values_list("producto").annotate(n=Sum("cantidad"))
+    )
+    lineas = []
+    for x in d.lineas.select_related("producto"):
+        lineas.append(_ver_costo(u, {
+            "producto": x.producto_id, "nombre": x.producto.nombre, "sku": x.producto.sku,
+            "unidad": x.producto.unidad, "lote": x.lote, "vencimiento": x.vencimiento,
+            "hecha": x.hecha, "sistema": x.sistema, "precio": x.precio, "costo": x.costo,
+            "devuelto": devuelto.get(x.producto_id, 0),
+        }))
+    total = sum(round(x.hecha * x.precio) for x in d.lineas.all())
+    neto = round(total / (1 + u.empresa.iva / 100))
+    r.update(
+        nota=d.nota, lineas=lineas, uid=str(d.uid),
+        origen=_enlace(d.origen), derivados=[_enlace(x) for x in d.derivados.order_by("id")],
+        total=total if d.motivo == "VENTA" else None, neto=neto, impuesto=total - neto,
+        se_anula=_se_anula(u, d),
+        se_devuelve=d.estado == Documento.CERRADO and d.motivo in ("VENTA", "CONSUMO")
+        and any(x["devuelto"] < x["hecha"] for x in lineas),
+    )
+    if u.es_admin and d.tipo == Documento.ENTRADA:
+        r["neto_compra"] = round(sum(x.hecha * x.costo for x in d.lineas.all()))
+    return r
+
+
+def _se_anula(u, d):
+    if d.estado != Documento.CERRADO or d.motivo == "ANULACION":
+        return False
+    return u.es_admin or (
+        d.creado_por_id == u.pk and timezone.localdate(d.cerrado) == timezone.localdate()
+    )
+
+
+def _enlace(d):
+    return d and {"id": d.pk, "tipo": d.tipo, "motivo": d.motivo, "numero": d.numero,
+                  "estado": d.estado}
+
+
+@solo(ADMIN, BODEGA)
+def ver_documento(request, datos, pk):
+    return _documento(request, _mio(Documento, request, pk, "Ese documento"))
+
+
+@solo(ADMIN, BODEGA)
+def crear_documento(request, datos):
+    d, nuevo = motor.registrar(request.user, datos)
+    return _documento(request, d), 201 if nuevo else 200
+
+
+@solo(ADMIN)
+def cambiar_documento(request, datos, pk):
+    """Documento fechado não se edita. Só se dá baixa na revisão."""
+    d = _mio(Documento, request, pk, "Ese documento")
+    if datos.get("revisar") is not False:
+        raise Aviso("Un documento cerrado no se edita. Anúlalo y haz otro.", 409)
+    _cambiar(request, d, {"revisar": False})
+    return _documento(request, d)
+
+
+@solo(ADMIN, BODEGA)
+def anular_documento(request, datos, pk):
+    return _documento(request, motor.anular(request.user, pk))
+
+
+@solo(ADMIN, BODEGA)
+def devolver_documento(request, datos, pk):
+    d, nuevo = motor.devolver(request.user, pk, datos)
+    return _documento(request, d), 201 if nuevo else 200
+
+
+# ---------------------------------------------------------------- cadastros
+
+
+CAMPOS_CONTACTO = ("id", "nombre", "rut", "es_proveedor", "es_cliente", "giro", "direccion",
+                   "comuna", "telefono", "email", "activo")
+
+
+@solo(ADMIN, BODEGA)
+def ver_contactos(request, datos):
+    c = Contacto.objects.filter(empresa_id=request.user.empresa_id)
+    if datos.get("tipo") == "proveedor":
+        c = c.filter(es_proveedor=True, activo=True)
+    elif datos.get("tipo") == "cliente":
+        c = c.filter(es_cliente=True, activo=True)
+    return {"filas": list(c.values(*CAMPOS_CONTACTO)[:1000])}
+
+
+def _datos_contacto(request, datos, c=None):
+    r = {}
+    if c is None or "nombre" in datos:
+        r["nombre"] = v.texto(datos.get("nombre"), "el nombre", 120, obligatorio=True)
+    if "rut" in datos:
+        r["rut"] = _rut(datos["rut"])
+        otro = Contacto.objects.filter(empresa_id=request.user.empresa_id, rut=r["rut"])
+        otro = r["rut"] and otro.exclude(pk=c.pk if c else None).first()
+        if otro:
+            raise Aviso(f"Ese RUT ya es de {otro.nombre}.", 409)
+    for campo, nombre in (("giro", "el giro"), ("direccion", "la dirección"),
+                          ("comuna", "la comuna"), ("telefono", "el teléfono"),
+                          ("email", "el correo")):
+        if campo in datos:
+            r[campo] = v.texto(datos[campo], nombre, 160)
+    for campo in ("es_proveedor", "es_cliente", "activo"):
+        if campo in datos:
+            r[campo] = v.si_no(datos[campo], campo)
+    if not (r.get("es_proveedor", c and c.es_proveedor) or r.get("es_cliente", c and c.es_cliente)):
+        raise Aviso("Marca si es proveedor, cliente o ambos.")
+    return r
+
+
+def _contacto(c):
+    return {k: getattr(c, k) for k in CAMPOS_CONTACTO}
+
+
+@solo(ADMIN, BODEGA)
+def crear_contacto(request, datos):
+    c = Contacto.objects.create(empresa_id=request.user.empresa_id, **_datos_contacto(request, datos))
+    return _contacto(c), 201
+
+
+@solo(ADMIN, BODEGA)
+def cambiar_contacto(request, datos, pk):
+    c = _mio(Contacto, request, pk, "Ese contacto")
+    _cambiar(request, c, _datos_contacto(request, datos, c))
+    return _contacto(c)
+
+
+CAMPOS_BODEGA = ("id", "nombre", "direccion", "comuna", "tipo", "activa")
+
+
+@solo(ADMIN)
+def ver_bodegas(request, datos):
+    return {"filas": list(
+        Bodega.objects.filter(empresa_id=request.user.empresa_id).values(*CAMPOS_BODEGA))}
+
+
+def _datos_bodega(request, datos, b=None):
+    r = {}
+    if b is None or "nombre" in datos:
+        r["nombre"] = v.texto(datos.get("nombre"), "el nombre", 60, obligatorio=True)
+        igual = Bodega.objects.filter(empresa_id=request.user.empresa_id, nombre__iexact=r["nombre"])
+        if igual.exclude(pk=b.pk if b else None).exists():
+            raise Aviso("Ya tienes una bodega con ese nombre.", 409)
+    for campo, nombre in (("direccion", "la dirección"), ("comuna", "la comuna")):
+        if campo in datos:
+            r[campo] = v.texto(datos[campo], nombre)
+    return r
+
+
+@solo(ADMIN)
+def crear_bodega(request, datos):
+    b = Bodega.objects.create(empresa_id=request.user.empresa_id, **_datos_bodega(request, datos))
+    return {k: getattr(b, k) for k in CAMPOS_BODEGA}, 201
+
+
+@solo(ADMIN)
+def cambiar_bodega(request, datos, pk):
+    with transaction.atomic():
+        Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        b = _mio(Bodega, request, pk, "Esa bodega")
+        cambios = _datos_bodega(request, datos, b)
+        if "activa" in datos:
+            cambios["activa"] = v.si_no(datos["activa"], "activa")
+        if cambios.get("activa") is False:
+            if b.tipo == Bodega.DANADOS:
+                raise Aviso("Esta bodega la usa el sistema para lo que llega dañado.")
+            if Saldo.objects.filter(bodega=b).exclude(cantidad=0).exists():
+                raise Aviso("Todavía hay stock en esta bodega.", 409)
+            otras = Bodega.objects.filter(empresa_id=b.empresa_id, activa=True, tipo=Bodega.NORMAL)
+            if not otras.exclude(pk=b.pk).exists():
+                raise Aviso("Necesitas al menos una bodega activa.")
+        _cambiar(request, b, cambios)
+    return {k: getattr(b, k) for k in CAMPOS_BODEGA}
+
+
+CAMPOS_USUARIO = ("id", "nombre", "email", "rol", "activo", "last_login")
+
+
+@solo(ADMIN)
+def ver_usuarios(request, datos):
+    return {"filas": list(Usuario.objects.filter(empresa_id=request.user.empresa_id)
+                          .order_by("nombre").values(*CAMPOS_USUARIO))}
+
+
+def _rol(valor):
+    return v.opcion(valor, dict(Usuario.ROLES), "Elige qué puede hacer este usuario.")
+
+
+@solo(ADMIN)
+def crear_usuario(request, datos):
+    u = Usuario(empresa_id=request.user.empresa_id, email=_correo(datos.get("email")),
+                nombre=v.texto(datos.get("nombre"), "el nombre", 80, True), rol=_rol(datos.get("rol")))
+    u.set_password(_clave_nueva(datos.get("clave"), u))
+    if Usuario.objects.filter(email=u.email).exists():
+        raise Aviso("Ese correo ya tiene una cuenta.", 409)
+    u.save()
+    _anotar(request, "creado", u, despues={"rol": u.rol})
+    return {k: getattr(u, k) for k in CAMPOS_USUARIO}, 201
+
+
+@solo(ADMIN)
+def cambiar_usuario(request, datos, pk):
+    with transaction.atomic():
+        Empresa.objects.select_for_update(no_key=True).get(pk=request.user.empresa_id)
+        u = _mio(Usuario, request, pk, "Ese usuario")
+        cambios = {}
+        if "nombre" in datos:
+            cambios["nombre"] = v.texto(datos["nombre"], "el nombre", 80, True)
+        if "rol" in datos:
+            cambios["rol"] = _rol(datos["rol"])
+        if "activo" in datos:
+            cambios["activo"] = v.si_no(datos["activo"], "activo")
+        deja_admin = cambios.get("rol", u.rol) != ADMIN or not cambios.get("activo", u.activo)
+        otros = Usuario.objects.filter(empresa_id=u.empresa_id, rol=ADMIN, activo=True)
+        if u.es_admin and u.activo and deja_admin and not otros.exclude(pk=u.pk).exists():
+            raise Aviso("Debe quedar al menos un administrador activo.", 409)
+        _cambiar(request, u, cambios)
+        if datos.get("clave"):
+            u.set_password(_clave_nueva(datos["clave"], u))
+            u.save(update_fields=["password"])
+            _anotar(request, "clave", u)
+            if u.pk == request.user.pk:
+                update_session_auth_hash(request, u)
+    return {k: getattr(u, k) for k in CAMPOS_USUARIO}
+
+
+CAMPOS_EMPRESA = ("nombre", "rut", "giro", "direccion", "comuna", "vende_sin_stock",
+                  "bodega_ajusta", "minutos_bloqueo")
+
+
+@solo(ADMIN)
+def ver_empresa(request, datos):
+    return {k: getattr(request.user.empresa, k) for k in CAMPOS_EMPRESA}
+
+
+@solo(ADMIN)
+def cambiar_empresa(request, datos):
+    c = {}
+    if "nombre" in datos:
+        c["nombre"] = v.texto(datos["nombre"], "el nombre", 120, True)
+    if "rut" in datos:
+        c["rut"] = _rut(datos["rut"])
+    for campo in ("giro", "direccion", "comuna"):
+        if campo in datos:
+            c[campo] = v.texto(datos[campo], campo)
+    for campo in ("vende_sin_stock", "bodega_ajusta"):
+        if campo in datos:
+            c[campo] = v.si_no(datos[campo], campo)
+    if "minutos_bloqueo" in datos:
+        c["minutos_bloqueo"] = v.entero(datos["minutos_bloqueo"], "los minutos")
+        if c["minutos_bloqueo"] > 1440:
+            raise Aviso("El bloqueo puede ser de hasta 1.440 minutos.")
+    _cambiar(request, request.user.empresa, c)
+    return ver_empresa(request, datos)
+
+
+# ---------------------------------------------------------------- tela
+
+
+_archivos = {}
+CSP = ("default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
+       "form-action 'self'; frame-ancestors 'none'")
+
+
+def _cargar():
+    _archivos.clear()
+    for f in settings.WEB.rglob("*"):
+        if f.is_file():
+            tipo = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+            if f.suffix == ".js":
+                tipo = "text/javascript"
+            _archivos[f.relative_to(settings.WEB).as_posix()] = (f.read_bytes(), tipo)
+
+
+def web(request, archivo="index.html"):
+    """Serve a pasta web da memória. Só entrega o que existe nela."""
+    if settings.DEBUG or not _archivos:
+        _cargar()
+    if archivo not in _archivos or request.method not in ("GET", "HEAD"):
+        raise Http404
+    contenido, tipo = _archivos[archivo]
+    r = HttpResponse(contenido, content_type=f"{tipo}; charset=utf-8" if "text" in tipo else tipo)
+    r["Cache-Control"] = "no-cache"
+    r["Content-Security-Policy"] = CSP
+    return r
+
+
+urlpatterns = [
+    path("api/yo", ruta(GET=yo, PATCH=cambiar_yo)),
+    path("api/entrar", ruta(POST=entrar)),
+    path("api/salir", ruta(POST=salir)),
+    path("api/cuenta", ruta(POST=crear_cuenta)),
+    path("api/desbloquear", ruta(POST=desbloquear)),
+    path("api/inicio", ruta(GET=inicio)),
+    path("api/productos", ruta(GET=ver_productos, POST=crear_producto)),
+    path("api/productos/<int:pk>", ruta(GET=ver_producto, PATCH=cambiar_producto)),
+    path("api/productos/<int:pk>/historial", ruta(GET=ver_historial)),
+    path("api/categorias", ruta(GET=ver_categorias)),
+    path("api/codigo/<path:codigo>", ruta(GET=ver_codigo)),
+    path("api/documentos", ruta(GET=ver_documentos, POST=crear_documento)),
+    path("api/documentos/<int:pk>", ruta(GET=ver_documento, PATCH=cambiar_documento)),
+    path("api/documentos/<int:pk>/anular", ruta(POST=anular_documento)),
+    path("api/documentos/<int:pk>/devolver", ruta(POST=devolver_documento)),
+    path("api/contactos", ruta(GET=ver_contactos, POST=crear_contacto)),
+    path("api/contactos/<int:pk>", ruta(PATCH=cambiar_contacto)),
+    path("api/bodegas", ruta(GET=ver_bodegas, POST=crear_bodega)),
+    path("api/bodegas/<int:pk>", ruta(PATCH=cambiar_bodega)),
+    path("api/usuarios", ruta(GET=ver_usuarios, POST=crear_usuario)),
+    path("api/usuarios/<int:pk>", ruta(PATCH=cambiar_usuario)),
+    path("api/empresa", ruta(GET=ver_empresa, PATCH=cambiar_empresa)),
+    path("", web),
+    path("<path:archivo>", web),
+]

@@ -1,0 +1,132 @@
+// Tudo que entrou, saiu e foi ajustado. Documento fechado não se edita: anula-se ou devolve-se.
+import {
+  api, avisar, cabeza, campo, conSigno, cuando, dia, dialogo, esAdmin, Falla, h, hora, icono, intentar, listaLarga,
+  medida, MOTIVO, num, numero, pesos, pregunta, tituloDoc, uuid, vacio,
+} from '../piezas.js';
+import { ir, repintar } from '../app.js';
+import { filaDoc } from './inicio.js';
+
+const FILTROS = [['', 'Todos'], ['ENTRADA', 'Entradas'], ['SALIDA', 'Salidas'], ['AJUSTE', 'Ajustes'], ['revisar', 'Por revisar']];
+
+export async function documentos({ q }) {
+  let filtro = q.get('filtro') || '', turno = 0, espera;
+  const zona = h('div');
+  const input = h('input', {
+    type: 'search', value: q.get('q') || '', placeholder: 'Número, contacto o factura', 'aria-label': 'Buscar documentos', autocomplete: 'off',
+    oninput: () => { clearTimeout(espera); espera = setTimeout(cargar, 200); },
+  });
+  const chips = h('div.fichas', { role: 'group', 'aria-label': 'Filtro' }, FILTROS.map(([v, t]) =>
+    h('button', { type: 'button', 'aria-pressed': String(v === filtro), onclick: (ev) => {
+      filtro = v;
+      [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
+      cargar();
+    } }, t)));
+  async function cargar() {
+    const mio = ++turno, texto = input.value.trim(), p = new URLSearchParams();
+    if (texto) p.set('q', texto);
+    if (filtro) p.set('filtro', filtro);
+    if (/^#\/documentos(\?|$)/.test(location.hash)) history.replaceState(history.state, '', '#/documentos' + (p.size ? '?' + p : ''));
+    const pedido = new URLSearchParams(p);
+    if (filtro && filtro !== 'revisar') { pedido.delete('filtro'); pedido.set('tipo', filtro); }
+    let ultimo = '';
+    const nodo = await listaLarga(
+      (pagina) => { pedido.set('pagina', pagina); return api('GET', 'documentos?' + pedido); },
+      (d) => { const g = dia(d.fecha); const f = filaDoc(d, hora(d.fecha)); return g === ultimo ? [f] : [h('h3', null, ultimo = g), f]; },
+      () => (filtro === 'revisar' ? vacio('Nada por revisar') : vacio('Sin documentos', texto || filtro ? 'Nada coincide con lo que buscas.' : 'Aquí aparecen las entradas, salidas y ajustes.')));
+    if (mio === turno) zona.replaceChildren(nodo);
+  }
+  await cargar();
+  return h('div', null, cabeza('Documentos'),
+    h('div.filtros', null, h('div.buscador', null, icono('buscar'), input), chips), zona);
+}
+
+export async function documento({ arg }) {
+  return pintar(await api('GET', 'documentos/' + arg));
+}
+
+function pintar(d) {
+  const sale = d.tipo === 'SALIDA', ajuste = d.tipo === 'AJUSTE' && d.motivo !== 'ANULACION';
+  const enlace = (x) => h('a', { href: '#/documentos/' + x.id }, tituloDoc(x));
+  const dinero = (x) => (d.motivo === 'VENTA' ? x.precio : d.tipo === 'ENTRADA' ? x.costo : undefined);
+  const btnAnular = h('button.peligro', { type: 'button', onclick: async () => {
+    const queHace = sale ? 'Lo que salió vuelve al stock.' : d.tipo === 'ENTRADA' ? 'Lo que entró se descuenta del stock.' : 'El stock vuelve a como estaba antes.';
+    if (!await pregunta(`¿Anular ${tituloDoc(d)}?`, `${queHace} El documento queda visible como anulado.`, 'Anular')) return;
+    intentar(btnAnular, async () => { await api('POST', `documentos/${d.id}/anular`); avisar(`${tituloDoc(d)} quedó anulada.`); repintar(); });
+  } }, 'Anular');
+
+  return h('div.documento', null,
+    cabeza(tituloDoc(d), { volver: '#/documentos', bajo: [MOTIVO[d.motivo], d.contacto].filter(Boolean).join(' · ') }),
+    d.estado === 'ANULADO' && h('p.cinta', null, 'Anulado. Ya no cuenta en el stock.'),
+    d.revisar && h('div.cinta.roja', null,
+      h('p', null, 'Se registró sin señal y no alcanzaba el stock. Cuenta el producto y ajústalo si hace falta.'),
+      esAdmin() && h('button', { type: 'button', onclick: (ev) => intentar(ev.currentTarget, async () => {
+        await api('PATCH', 'documentos/' + d.id, { revisar: false });
+        repintar();
+      }) }, 'Ya lo revisé')),
+    h('dl.datos', null,
+      [['Fecha', cuando(d.fecha)], ['Bodega', d.bodega], ['Registró', d.quien], d.externo && ['Documento N°', d.externo], d.nota && ['Nota', d.nota]]
+        .filter(Boolean).map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v)))),
+    (d.origen || d.derivados.length > 0) && h('p.nota', null,
+      d.origen && [d.motivo === 'ANULACION' ? 'Anula ' : 'Devolución de ', enlace(d.origen), '. '],
+      d.derivados.map((x) => [x.motivo === 'ANULACION' ? 'Anulada por ' : 'Tiene la devolución ', enlace(x), x.estado === 'ANULADO' ? ' (anulada). ' : '. '])),
+    h('div.lista', null, d.lineas.map((x) => h('a.fila', { href: '#/productos/' + x.producto },
+      h('span.crece', null, h('b', null, x.nombre),
+        h('small', null, x.sku, x.lote && ` · lote ${x.lote}`,
+          dinero(x) !== undefined && ` · ${pesos(dinero(x))} c/u`,
+          x.devuelto > 0 && ` · devolvieron ${num(x.devuelto)}`,
+          ajuste && ` · había ${num(x.sistema)}, quedó en ${num(x.hecha)}`)),
+      h('span.derecha', null,
+        h('b.cifra', null, ajuste ? conSigno(x.hecha - x.sistema) : num(x.hecha)),
+        dinero(x) !== undefined && h('small', null, pesos(x.hecha * dinero(x))))))),
+    d.total !== null && h('div.totales', null,
+      h('div.par', null, h('span', null, 'Neto'), h('span', null, pesos(d.neto))),
+      h('div.par', null, h('span', null, 'IVA'), h('span', null, pesos(d.impuesto))),
+      h('div.par.fuerte', null, h('span', null, 'Total'), h('b', null, pesos(d.total)))),
+    d.neto_compra !== undefined && h('div.totales', null,
+      h('div.par.fuerte', null, h('span', null, 'Neto de la compra'), h('b', null, pesos(d.neto_compra)))),
+    (d.se_anula || d.se_devuelve) && h('div.botones', null,
+      d.se_anula && btnAnular,
+      d.se_devuelve && h('button', { type: 'button', onclick: () => devolver(d) }, 'Registrar devolución')));
+}
+
+async function devolver(d) {
+  const uid = uuid();
+  const nuevo = await dialogo(`Devolución de ${tituloDoc(d)}`, (listo) => {
+    const error = h('p.error', { hidden: true, role: 'alert' });
+    // Um produto que saiu de vários lotes aparece uma vez só.
+    const porProducto = new Map();
+    for (const x of d.lineas) {
+      const y = porProducto.get(x.producto) || { ...x, hecha: 0 };
+      y.hecha += x.hecha;
+      porProducto.set(x.producto, y);
+    }
+    const filas = [...porProducto.values()].filter((x) => x.hecha > x.devuelto).map((x) => ({
+      x, n: numero(null, { decimales: x.unidad !== 'UN', placeholder: '0' }),
+    }));
+    const btn = h('button.principal', { type: 'submit' }, 'Registrar devolución');
+    return h('form', {
+      noValidate: true,
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        error.hidden = true;
+        try {
+          if (filas.some((f) => Number.isNaN(f.n.leer()))) throw new Falla('Revisa las cantidades.');
+          const lineas = filas.filter((f) => f.n.leer() > 0).map((f) => ({ producto: f.x.producto, cantidad: f.n.leer() }));
+          if (!lineas.length) throw new Falla('Escribe cuánto devolvieron.');
+          listo(await api('POST', `documentos/${d.id}/devolver`, { uid, lineas }));
+        } catch (e) {
+          if (!(e instanceof Falla)) throw e;
+          error.textContent = e.message;
+          error.hidden = false;
+        } finally {
+          btn.disabled = false;
+        }
+      },
+    }, h('p', null, 'Lo devuelto vuelve al stock con el mismo costo con que salió.'),
+    filas.map(({ x, n }) => campo(x.nombre, n, `Se pueden devolver ${medida(x.hecha - x.devuelto, x.unidad)}.`)),
+    error, h('div.botones', null, h('button', { type: 'button', onclick: () => listo() }, 'Cancelar'), btn));
+  });
+  if (nuevo) { avisar(`${tituloDoc(nuevo)} registrada.`); ir('documentos/' + nuevo.id); }
+}

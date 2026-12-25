@@ -1,0 +1,107 @@
+"""Leitura do que chega de fora. Tudo que é inválido vira Aviso, com texto para o usuário."""
+import uuid as _uuid
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+MIL = Decimal("0.001")
+DIEZMIL = Decimal("0.0001")
+TOPE = Decimal("99999999")
+
+
+class Aviso(Exception):
+    """Erro esperado. `texto` vai para a tela como está."""
+
+    def __init__(self, texto, estado=400, codigo="", **datos):
+        super().__init__(texto)
+        self.texto, self.estado, self.codigo, self.datos = texto, estado, codigo, datos
+
+
+def texto(valor, campo, maximo=160, obligatorio=False):
+    if valor is None:
+        valor = ""
+    if not isinstance(valor, str):
+        raise Aviso(f"Revisa el campo {campo}.")
+    valor = " ".join(valor.replace("\x00", "").split())
+    if obligatorio and not valor:
+        raise Aviso(f"Falta {campo}.")
+    if len(valor) > maximo:
+        raise Aviso(f"El campo {campo} es muy largo (máximo {maximo} letras).")
+    return valor
+
+
+def numero(valor, campo, minimo=Decimal(0), paso=MIL):
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        raise Aviso(f"Revisa el número en {campo}.")
+    try:
+        n = Decimal(str(valor).strip())
+    except InvalidOperation:
+        raise Aviso(f"Revisa el número en {campo}.") from None
+    if not n.is_finite() or n > TOPE or n < minimo:
+        raise Aviso(f"Revisa el número en {campo}.")
+    if n != n.quantize(paso):
+        raise Aviso(f"Demasiados decimales en {campo}.")
+    return n.quantize(paso)
+
+
+def positivo(valor, campo):
+    n = numero(valor, campo)
+    if n == 0:
+        raise Aviso(f"La cantidad de {campo} debe ser mayor que cero.")
+    return n
+
+
+def pesos(valor, campo):
+    return int(numero(valor, campo, paso=Decimal(1)))
+
+
+def si_no(valor, campo):
+    if not isinstance(valor, bool):
+        raise Aviso(f"Revisa el campo {campo}.")
+    return valor
+
+
+def opcion(valor, opciones, mensaje, **extra):
+    if not isinstance(valor, str) or valor not in opciones:
+        raise Aviso(mensaje, **extra)
+    return valor
+
+
+def clave_unica(valor):
+    try:
+        return _uuid.UUID(str(valor))
+    except ValueError:
+        raise Aviso("Falta el identificador del documento.") from None
+
+
+def entero(valor, campo):
+    if isinstance(valor, bool) or not isinstance(valor, (int, str)):
+        raise Aviso(f"Revisa {campo}.")
+    try:
+        n = int(valor)
+    except ValueError:
+        raise Aviso(f"Revisa {campo}.") from None
+    if not 0 <= n < 2**62:
+        raise Aviso(f"Revisa {campo}.")
+    return n
+
+
+def dia(valor, campo):
+    try:
+        return date.fromisoformat(valor)
+    except (TypeError, ValueError):
+        raise Aviso(f"Revisa la fecha en {campo}.") from None
+
+
+def lista(valor, campo, maximo=500):
+    if not isinstance(valor, list) or not all(isinstance(x, dict) for x in valor):
+        raise Aviso(f"Revisa {campo}.")
+    if len(valor) > maximo:
+        raise Aviso(f"Son demasiados {campo} de una vez (máximo {maximo}).")
+    return valor
+
+
+def bonito(n):
+    """3.000 -> 3 · 2.500 -> 2,5 (como se escribe en Chile)."""
+    n = Decimal(n)
+    t = f"{n:,.3f}".rstrip("0").rstrip(".") if n % 1 else f"{int(n):,}"
+    return t.replace(",", "·").replace(".", ",").replace("·", ".")
