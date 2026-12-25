@@ -53,7 +53,7 @@ Use this to save what you are asked for. It stays reserved, and the stock goes d
 5. In **When is it for?**, set the date. If you do not know it, leave it empty.
 6. Tap **Save**. The order stays in **Home** and in **Documents**.
 
-- If **Save as order** does not appear, the administrator turns it on in **Company and options**, with **Use orders and purchases on the way**.
+- If **Save as order** does not appear, ask support to turn on **Use orders and purchases on the way**.
 - If you see «Choose the customer for the order.», choose one. An order always has a customer.
 - To correct it, open it and tap **Change the order**. To release what is reserved, tap **Void**. Only the person who created it or the administrator can.
 
@@ -111,4 +111,4 @@ The app chooses by itself the batch that expires first. You only take that one f
 
 - The list to choose from appears only if there is more than one batch.
 - An expired batch is not offered for sale. Take it out with the reason **Waste**.
-- If you do not see batches, open the product page, tap **Edit** and check **Has an expiry date**. Before that, the administrator turns on **Use batches and expiry** in **Company and options**.
+- If you do not see batches, open the product page, tap **Edit** and check **Has an expiry date**. If that box is missing, ask support to turn on **Use batches and expiry**.

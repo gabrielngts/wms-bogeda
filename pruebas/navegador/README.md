@@ -54,11 +54,16 @@ CUIDADO: os cenários criam dados, e um deles tenta ataques. Por isso só aceita
 | `conteo` | Contagem com lotes, entre duas pessoas, de outra bodega, e anular o que já se contou |
 | `sin-senal` | Trabalhar sem rede: o aparelho e o servidor chegam ao mesmo estoque |
 | `cola` | O que o servidor recusa depois: explica, deixa corrigir ou descartar, e pede o PIN |
+| `consultor` | Perguntar, escolher entre parecidos, seguir a conversa, e que nada se inventa |
+| `comprar` | Do informe *Reponer* à compra por fornecedor, e a mensagem de WhatsApp |
+| `etiquetas` | Etiquetas: quantidade, tamanho, preço, e barras que um leitor entende |
 | `importar` | Contatos, compras, vendas e produtos, de arquivo ou de tabela colada |
 | `informes` | Filtros, ordem, períodos, baixar, imprimir, informes próprios, o que vê cada papel |
 | `integraciones` | Chaves, API e enlace vivo: o que cada chave pode, e revogar |
 | `cuenta` | Contatos, empresa, clave, duas abas com pessoas diferentes, sair, conta nova |
 | `marco` | Rodapé do suporte, menu, atalhos, e o que o aparelho lembra |
+| `soporte` | Os parâmetros: a chave, o texto, o erro com a linha, e que o cliente não muda |
+| `recuerdo` | A conta lembra idioma, cores, bodega e o último que abriu, também em outro aparelho |
 | `seguridad` | Outra empresa, números absurdos, entrega repetida, papéis, CSRF, HTML nos textos |
 | `idiomas` | Vender e contar em espanhol, português e inglês, com e sem sinal |
 | `medidas` | Nada cortado nem fora da tela, de 320 a 1440 px, nos três idiomas |

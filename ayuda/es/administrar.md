@@ -55,24 +55,24 @@ Sirve para que cada persona entre con su propio correo y solo haga lo que le toc
 - Si dice «Debe quedar al menos un administrador activo.», nombra antes a otro administrador.
 - Si dice «Ese correo ya tiene una cuenta.», usa otro correo.
 
-## Cambiar las opciones y los datos de la empresa
+## Cambiar los datos y saber qué opciones están activas
 id: administrar-opciones
 pantalla: mas/empresa
 quien: ADMIN
 preguntas: ¿Cómo activo los pedidos? | ¿Cómo activo los vencimientos? | ¿Puedo vender sin tener stock? | ¿Cómo dejo que mi bodeguero corrija el stock? | ¿Dónde cambio el nombre o el RUT de mi negocio?
 
-Sirve para encender solo lo que tu negocio usa. Lo que está apagado no aparece en la app.
+Los datos de tu negocio los cambias tú. Las opciones las cambia el soporte de Bodega, para que nada se desarme por error.
 
-1. Abre **Empresa y opciones**. Junto a **Opciones**, toca **Cambiar**. El **Cambiar** de **Datos** es para el nombre y el RUT.
-2. **Usar pedidos y compras por llegar** guarda lo que te piden y lo que compraste y todavía no llega.
-3. **Usar lotes y vencimiento** controla fechas. **Avisar lo que vence con cuántos días** dice cuánto antes avisa.
-4. **Vender sin stock** deja pasar una salida aunque no alcance. Sirve si anotas la compra después.
-5. **Bodega puede ajustar** deja que los usuarios de bodega corrijan el stock.
-6. **Al contar, volver a contar si la diferencia pasa de** pide un segundo conteo. Con `0`, lo pide ante cualquier diferencia.
-7. Marca lo que uses y toca **Guardar**.
+1. Abre **Empresa y opciones**. En el celular, está dentro de **Más**.
+2. Para el nombre, el RUT o la dirección, toca **Cambiar** junto a **Datos**. Después toca **Guardar**.
+3. En **Opciones**, mira qué está activo.
+4. Para cambiar una, escribe al soporte y dile cuál. Dale el código de **Instalación** que está en **Datos para el soporte**.
 
-- Si dice «Todavía hay pedidos o compras pendientes. Ciérralos o anúlalos primero.», hazlo en **Documentos** y apaga la opción después.
-- Si dice «Hay 12 productos con vencimiento. Quítaselo a cada uno en su ficha primero.», edita esos productos antes.
+- **Usar pedidos y compras por llegar** guarda lo que te piden y lo que compraste y todavía no llega.
+- **Usar lotes y vencimiento** controla fechas. **Avisar lo que vence** dice cuánto antes avisa.
+- **Vender sin stock** deja pasar una salida aunque no alcance. Sirve si anotas la compra después.
+- **Bodega puede ajustar** deja que los usuarios de bodega corrijan el stock y cierren conteos.
+- **Volver a contar si la diferencia pasa de** pide un segundo conteo. Con `0`, lo pide ante cualquier diferencia.
 
 ## Elegir cuándo se bloquea la app
 id: administrar-bloqueo
@@ -82,12 +82,10 @@ preguntas: ¿Cómo hago que la app no se bloquee? | La app se bloquea muy seguid
 
 Sirve para que nadie más use la app cuando un aparato queda solo. Vale para todos los usuarios de tu negocio.
 
-1. Abre **Empresa y opciones**. En el celular, está dentro de **Más**.
-2. Junto a **Opciones**, toca **Cambiar**.
-3. En **Pedir PIN después de**, elige cuánto tiempo sin uso esperar, como **15 minutos**.
-4. Toca **Guardar**.
+1. Abre **Empresa y opciones** y mira **Pedir PIN después de**.
+2. Para otro tiempo, escribe al soporte y dile cuántos minutos sin uso esperar.
 
-- Si eliges **Nunca**, la app no se bloquea. Quien tome el aparato entra con el usuario que quedó abierto.
+- Si dice **Nunca**, la app no se bloquea. Quien tome el aparato entra con el usuario que quedó abierto.
 - Quien no tiene PIN escribe su clave. Cada persona crea el suyo en **Crear PIN**.
 
 ## Hablar con el soporte

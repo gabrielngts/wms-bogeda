@@ -48,13 +48,15 @@ preguntas: ¿Hay atajos de teclado? | ¿Cómo trabajo más rápido en el computa
 
 Sirven para trabajar en el computador sin el mouse.
 
-1. Presiona `F2` para **Entrada**, `F4` para **Salida**, `F6` para **Traslado** y `F8` para **Contar**.
+1. Presiona `Alt+1` para **Entrada**, `Alt+2` para **Salida**, `Alt+3` para **Traslado** y `Alt+4` para **Contar**.
 2. Presiona `/` para ir al campo de búsqueda.
 3. Elige un resultado con las flechas y presiona `Enter`.
-4. Presiona `F10` para registrar, entregar un pedido o cerrar una entrada.
-5. Presiona `F9` para dejar pendiente un pedido o una compra.
+4. Presiona `Ctrl+Enter` para registrar, entregar un pedido o cerrar una entrada.
+5. Presiona `Alt+Enter` para dejar pendiente un pedido o una compra.
 6. Presiona `Esc` para cancelar. Si hay productos en la lista, la app pregunta antes de borrarla.
 
 - Si una tecla no responde, cierra primero la pregunta que está abierta en la pantalla.
-- En un notebook, prueba con `Fn` y la tecla al mismo tiempo.
+- También sirven `F2`, `F4`, `F6` y `F8` para las pantallas, `F10` para registrar y `F9` para dejar pendiente.
+- En un notebook, las teclas `F` suelen cambiar el volumen o el brillo. Usa las otras, o presiona `Fn` al mismo tiempo.
+- La lista está siempre en **Atajos de teclado**, al tocar tu nombre arriba a la derecha.
 - `/` no salta a la búsqueda si estás escribiendo en otro campo.

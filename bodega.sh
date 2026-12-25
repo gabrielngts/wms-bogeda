@@ -5,7 +5,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 GUARDAR=14
 dc() { docker compose "$@"; }
 valor() { grep "^$1=" .env | cut -d= -f2-; }
-poner() { sed -i "s|^$1=.*|$1=$2|" .env; }
+poner() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
 sql() { dc exec -T -e PGOPTIONS='-c client_min_messages=warning' db psql -qAtX -v ON_ERROR_STOP=1 -U bodega "$@"; }
 
 ligar() {
@@ -72,6 +72,9 @@ case "${1:-ajuda}" in
     poner DOMINIO "$d"; ligar; echo "No ar: https://$d" ;;
   senha) dc exec app python manage.py changepassword "${2:?Falta o correo}" ;;
   soporte) dc exec -T app python manage.py soporte "${2:?Falta o código que aparece no rodapé do app}" ;;
+  contacto)
+    [[ ${2:?Falta o contacto. Exemplo: bodega contacto +56912345678} =~ ^[[:alnum:]@.+:/_-]+$ ]] || { echo "Só um telefone, um correio ou um endereço, sem espaços."; exit 1; }
+    poner SOPORTE "$2"; ligar; echo "O app já mostra: $2" ;;
   chave)
     # Para o repositório privado: o servidor lê o código com uma chave só dele.
     [ -f /root/.ssh/bodega ] || { mkdir -p /root/.ssh; chmod 700 /root/.ssh; ssh-keygen -qt ed25519 -N '' -C servidor-bodega -f /root/.ssh/bodega; }
@@ -93,7 +96,9 @@ bodega convite              endereço para criar conta
 bodega convite-novo         troca o código de convite
 bodega dominio NOME         usa um domínio seu
 bodega senha CORREO         troca a senha de um usuário
-bodega soporte CODIGO       de quem é o código do rodapé: empresa, pessoa, hora e versão
+bodega soporte CODIGO       de quem é o código do rodapé: empresa, pessoa, hora e versão.
+                            Com o da instalação, dá também a chave de hoje para a tela de parâmetros
+bodega contacto TELEFONE    como o cliente fala com o suporte (telefone, correio ou endereço)
 bodega chave                deixa o servidor ler o repositório privado
 bodega registro             últimas mensagens de erro
 FIM

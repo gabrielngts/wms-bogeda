@@ -303,6 +303,7 @@ documentos = Fuente(
         "de": Filtro("Proveedor", "d.contacto_id = %(de)s", "proveedor"),
         "ver": Filtro("Mostrar", opciones={
             "revisar": ("Por revisar", "d.revisar"),
+            "abiertos": ("Por entregar o por llegar", "d.estado = 'PENDIENTE' and d.tipo in ('SALIDA', 'ENTRADA')"),
             "diferencias": ("Solo diferencias de conteo", f"d.tipo = 'CONTEO' and d.estado = 'CERRADO' and {_CONTADA} <> l.sistema")}),
     },
 )

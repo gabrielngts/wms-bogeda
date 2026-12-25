@@ -12,7 +12,7 @@ const FIJAS = [
   '', ...CON_LISTA, 'conteo', 'productos', 'productos/nuevo', 'documentos', 'documentos?filtro=pendientes',
   'pendientes', 'informes', 'informes/reponer', 'informes/ventas_producto', 'informes/ventas_periodo',
   'informes/movimientos', 'informes/diferencias', 'informes/contactos', 'mas', 'mas/contactos', 'mas/importar',
-  'mas/integraciones', 'mas/bodegas', 'mas/usuarios', 'mas/empresa',
+  'mas/integraciones', 'mas/bodegas', 'mas/usuarios', 'mas/empresa', 'consultor', 'mas/etiquetas', 'mas/soporte',
 ];
 
 async function todasLasRutas(p) {
@@ -40,10 +40,24 @@ function medir() {
   for (const e of visibles('#contenido *, nav *, header *')) {
     if (medidas(e).right > innerWidth + 1) males.add('sai da tela: ' + nombre(e));
   }
+  const borde = medidas(document.getElementById('contenido')).left;
+  for (const e of visibles('#contenido *')) if (medidas(e).left < borde - 1 && !e.closest('.oculto')) males.add('fica embaixo do menu: ' + nombre(e));
   for (const e of visibles('button, a, h1, h2, h3, label, summary, th, small, b, .tabla > * > *, .cinta')) {
     const { display, overflowX } = getComputedStyle(e);
     const recorta = display !== 'inline' && overflowX !== 'visible' && !e.classList.contains('oculto');
     if (recorta && e.scrollWidth > e.clientWidth + 1) males.add('texto cortado: ' + nombre(e));
+  }
+  // Uma palavra partida em duas linhas, ou uma letra embaixo da outra: a coluna ficou estreita demais.
+  const letras = document.createTreeWalker(document.getElementById('contenido'), NodeFilter.SHOW_TEXT);
+  while (letras.nextNode()) {
+    const nodo = letras.currentNode;
+    if (!nodo.parentElement.checkVisibility() || nodo.parentElement.closest('.oculto') || nodo.data.includes('@')) continue;
+    for (const { 0: palabra, index } of nodo.data.matchAll(/[\p{L}\d]{4,16}/gu)) {
+      const trozo = document.createRange();
+      trozo.setStart(nodo, index);
+      trozo.setEnd(nodo, index + palabra.length);
+      if (new Set([...trozo.getClientRects()].map((x) => Math.round(x.top))).size > 1) males.add('palavra partida: ' + palabra);
+    }
   }
   for (const e of visibles('button:not(.fila), a.boton:not(.grande)')) {
     if (e.offsetHeight > 70 && e.innerText.length < 60) males.add('botão com linhas demais: ' + nombre(e));

@@ -82,6 +82,24 @@ Sirve para descontar del stock lo que vendiste con otro sistema, como la caja.
 - Si dice «3 productos quedan bajo cero. Se importan igual y quedan por revisar.», falta registrar una compra o contar esos productos.
 - Si avisa que un producto se contó ese día o después, quita del archivo lo que vendiste antes del conteo.
 
+## Comparar una planilla con el stock
+id: importar-comparar
+pantalla: mas/importar
+quien: ADMIN
+preguntas: ¿Cómo comparo mi Excel con la app? | ¿Mi planilla calza con el stock? | ¿Qué productos no cuadran con mi inventario? | ¿Cómo reviso sin cambiar nada? | Tengo otro sistema y quiero ver las diferencias
+
+Sirve para saber qué cuadra y qué no entre tu planilla y la app. Solo mira: no cambia nada.
+
+1. Elige arriba la bodega que quieres comparar.
+2. Abre **Importar** y marca **Solo comparar**.
+3. Toca **Elegir archivo**. La planilla necesita **Código o SKU** y **Cantidad**.
+4. Mira cuántos hay en **Cuadran**, **No cuadran**, **Solo en la planilla** y **Solo en la app**.
+5. Para guardar la lista completa, toca **Bajar en Excel**.
+
+- La diferencia es lo que hay en la app menos lo que dice la planilla.
+- **Solo en la planilla** son códigos que la app no conoce. Revisa si están mal escritos o si falta crear el producto.
+- Para corregir el stock, cuenta esos productos en **Contar**.
+
 ## Pegar una tabla y revisar las columnas
 id: importar-columnas
 pantalla: mas/importar

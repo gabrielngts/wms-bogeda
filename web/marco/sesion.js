@@ -3,7 +3,7 @@ import { avisar, intentar, pregunta } from '../base/avisos.js';
 import { h } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
 import { varios } from '../base/formato.js';
-import { elegido, idioma, t, usarIdioma } from '../base/idioma.js';
+import { idioma, t, usarIdioma } from '../base/idioma.js';
 import { vacio } from '../base/partes.js';
 import { api, esperada, red, sesion } from '../base/servidor.js';
 import { prepararCamara } from '../lector/camara.js';
@@ -14,14 +14,16 @@ import { guardarPin, pinSinSenal } from '../local/pin.js';
 import { entrar } from './entrar.js';
 import { moldura, pintarChip } from './moldura.js';
 import { repintar } from './navegacion.js';
+import { recordarConta, subirRecuerdo } from './recuerdo.js';
 
 const app = document.getElementById('app');
 const cerrarDialogos = () => document.querySelectorAll('dialog').forEach((d) => d.close());
 
-/** Vale o que se escolheu neste aparelho, e a conta fica sabendo. Num aparelho novo, vale o da conta. */
+/** O idioma é da conta: vale em todo aparelho onde a pessoa entra. O que ela acabou de escolher aqui sobe primeiro. */
 function acordarIdioma(suyo) {
-  if (suyo === idioma) return;
-  if (suyo && !elegido) usarIdioma(suyo); else api('PATCH', 'yo', { idioma }, { callado: true }).catch(() => {});
+  const nuevo = localStorage.getItem('idioma-nuevo');
+  if (suyo && !nuevo) { if (suyo !== idioma) usarIdioma(suyo); return; }
+  api('PATCH', 'yo', { idioma }, { callado: true }).then(() => localStorage.removeItem('idioma-nuevo')).catch(() => {});
 }
 
 /** Mostra o app para quem entrou, ou a porta se não há ninguém. */
@@ -36,6 +38,7 @@ export function empezar(yo) {
   if (location.hash.startsWith('#/invitacion/')) history.replaceState(null, '', '#/');
   localStorage.setItem('ultimo-usuario', estado.usuario.id);
   acordarIdioma(estado.usuario.idioma);
+  recordarConta(estado.usuario.recuerdo || {});
   moldura();
   tocar();
   // Primeiro o que está no aparelho: uma contagem pela metade não pode começar de novo.
@@ -62,6 +65,7 @@ sesion.salir = (boton) => intentar(boton, async () => {
     t('{cuantos} al servidor. Si sales, quedan guardados aquí hasta que vuelvas a entrar con tu usuario.',
       { cuantos: varios(queda, 'registro de este aparato todavía no llega', 'registros de este aparato todavía no llegan') }),
     t('Salir igual'))) return;
+  await subirRecuerdo();
   const yo = await api('POST', 'salir');
   cerrarAqui();
   location.hash = '';

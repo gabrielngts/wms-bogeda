@@ -53,7 +53,7 @@ Serve para guardar o que pedem a você. Fica reservado, e o estoque só baixa qu
 5. Em **Para quando é?**, ponha a data. Se não souber, deixe vazia.
 6. Toque em **Salvar**. O pedido fica em **Início** e em **Documentos**.
 
-- Se não aparecer **Salvar como pedido**, o administrador liga em **Empresa e opções**, com **Usar pedidos e compras a chegar**.
+- Se não aparecer **Salvar como pedido**, peça ao suporte que ligue **Usar pedidos e compras a chegar**.
 - Se aparecer «Escolha o cliente do pedido.», escolha um. Um pedido sempre leva cliente.
 - Para corrigir, abra o pedido e toque em **Alterar o pedido**. Para soltar o reservado, toque em **Anular**. Só pode quem o criou ou o administrador.
 
@@ -111,4 +111,4 @@ O app escolhe sozinho o lote que vence antes. Você só pega esse da prateleira.
 
 - A lista para escolher aparece só se há mais de um lote.
 - Um lote vencido não é oferecido para vender. Tire com o motivo **Perda**.
-- Se não vê lotes, abra a ficha do produto, toque em **Editar** e marque **Tem vencimento**. Antes o administrador liga **Usar lotes e vencimento** em **Empresa e opções**.
+- Se não vê lotes, abra a ficha do produto, toque em **Editar** e marque **Tem vencimento**. Se essa caixa não está, peça ao suporte que ligue **Usar lotes e vencimento**.

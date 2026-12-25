@@ -4,13 +4,14 @@ import { avisarFalla, escoger, intentar } from '../../base/avisos.js';
 import { h, icono } from '../../base/elementos.js';
 import { esAdmin, estado, mueve } from '../../base/estado.js';
 import { hora, num, varios } from '../../base/formato.js';
-import { campo, formulario } from '../../base/formularios.js';
+import { campo, elegir, formulario } from '../../base/formularios.js';
 import { idioma, t } from '../../base/idioma.js';
 import { cabeza, vacio } from '../../base/partes.js';
 import { api, bajar } from '../../base/servidor.js';
 import { duraciones, mostrarUnaVez } from '../comun.js';
 import { controlDe, enPalabras } from './filtros.js';
-import { hoja } from './hoja.js';
+import { hoja, ordenes } from './hoja.js';
+import { pedirLo, sePide } from './pedir.js';
 import { personalizar } from './personalizar.js';
 import { anotarUso } from './usos.js';
 
@@ -77,16 +78,22 @@ export async function informe({ arg: clave, q: pedido }) {
       [t('Google Sheets: pega esto en una celda'), `=IMPORTDATA("${url}.csv${en}"${s}","${s}"en_US")`]]);
   }
 
+  const orden = campo(t('Ordenar por'), elegir(ordenes(r), r.orden, { onchange: (ev) => {
+    lado.classList.remove('abierto');
+    poner({ orden: ev.target.value }).catch(avisarFalla);
+  } }));
+  orden.classList.add('solo-movil');
   const lado = h('form.papel.lado', { onsubmit: (ev) => {
     ev.preventDefault();
     lado.classList.remove('abierto');
     intentar(consultar, () => poner(valores()));
-  } }, h('div', null, controles.map(([, c, nombre]) => campo(nombre, c))), consultar);
+  } }, h('div', null, orden, controles.map(([, c, nombre]) => campo(nombre, c))), consultar);
 
   pintar();
   return h('div.informe', null,
     cabeza(r.nombre, { volver: '#/informes', dibujo: 'informes', bajo: r.ayuda, acciones: [
-      h('button.principal', { onclick: (ev) => intentar(ev.currentTarget, exportar) }, icono('importar'), t('Exportar')),
+      sePide(r) && h('button.principal', { onclick: () => pedirLo(r) }, icono('entrada'), t('Pedir')),
+      h('button', { class: sePide(r) ? '' : 'principal', onclick: (ev) => intentar(ev.currentTarget, exportar) }, icono('importar'), t('Exportar')),
       mueve() && h('button', { onclick: () => personalizar(r, valores(), poner) }, icono('columnas'), t('Personalizar'))] }),
     h('div.barra-informe', null, h('div.buscador', null, icono('buscar'), busca), datos,
       controles.length > 0 && h('button.solo-movil', { onclick: () => lado.classList.toggle('abierto') }, icono('filtro'), t('Filtros'))),

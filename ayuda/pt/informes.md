@@ -13,7 +13,7 @@ Um relatório é uma tabela pronta com os seus dados deste momento.
 3. Mude os filtros, como **Período** ou **Categoria**. No celular, toque primeiro em **Filtros**.
 4. Toque em **Consultar**.
 5. Para achar uma linha, digite em **Buscar no resultado**.
-6. No PC, toque no título de uma coluna para ordenar. Toque de novo para inverter a ordem.
+6. No PC, toque no título de uma coluna para ordenar. Toque de novo para inverter a ordem. No celular, toque em **Filtros** e escolha em **Ordenar por**.
 
 - Se diz «Nada neste relatório», tente outro período ou outros filtros.
 - Se diz «Aparecem as primeiras 1.000 linhas de 3.500. Os totais contam todas.», exporte para Excel para ver todas.
@@ -63,7 +63,7 @@ Serve para partir de um relatório pronto, escolher as colunas e salvar com outr
 id: informes-que-comprar
 pantalla: informes/reponer
 quien: ADMIN, BODEGA, CONSULTA
-informe: reponer
+informe: reponer?orden=disponible
 preguntas: O que tenho que comprar? | O que falta no depósito? | O que peço ao fornecedor? | Que produtos estão acabando? | Quanto tenho que repor?
 
 O relatório **Repor** mostra os produtos que chegaram ao mínimo e quanto pedir de cada um.
@@ -72,17 +72,20 @@ O relatório **Repor** mostra os produtos que chegaram ao mínimo e quanto pedir
 2. Olhe **Pedir**: é o que falta para chegar ao máximo. Sem máximo, o app usa o dobro do mínimo.
 3. Compare com **Saiu em 30 dias** para ver se essa quantidade basta.
 4. Olhe **A chegar**: é o que você já comprou. **Pedir** já desconta isso.
-5. Para montar o pedido de um fornecedor, escolha-o em **Fornecedor** e toque em **Consultar**.
+5. Toque no botão **Pedir**. O app monta um grupo para cada fornecedor e depósito.
+6. Toque em **Criar compra**. Revise as quantidades e toque em **Deixar a chegar**.
+7. Para mandar a lista, toque em **Enviar por WhatsApp**. Usa o telefone do fornecedor.
 
 - Se falta um produto, ele não tem mínimo ou ainda há o bastante. O mínimo se põe na ficha dele.
-- O filtro usa o **Fornecedor habitual** que está na ficha de cada produto.
+- O grupo usa o **Fornecedor habitual** que está na ficha de cada produto.
+- Se não aparecer **Criar compra**, o seu negócio não usa compras a chegar. Peça ao suporte que as ligue.
 
 ## O que vence este mês?
 id: informes-que-vence
 pantalla: informes/vencimientos
 quien: ADMIN, BODEGA, CONSULTA
 informe: vencimientos
-preguntas: O que vence este mês? | O que está para vencer? | Tenho algo vencido? | Que mercadoria preciso vender logo?
+preguntas: O que está vencendo? | O que vence este mês? | O que está para vencer? | Tenho algo vencido? | Que mercadoria preciso vender logo?
 
 O relatório **Vencimentos** mostra, lote por lote, o que já venceu e o que vence em breve.
 
@@ -92,7 +95,7 @@ O relatório **Vencimentos** mostra, lote por lote, o que já venceu e o que ven
 4. Olhe **Dias para vencer**: é o que resta. Um número negativo diz que já venceu.
 5. Olhe **Quantidade**: é o que você tem desse lote. O administrador vê também **Valor ao custo**.
 
-- Se você não vê o relatório, o administrador liga **Usar lotes e vencimento** em **Empresa e opções**.
+- Se você não vê o relatório, peça ao suporte que ligue **Usar lotes e vencimento**.
 - Se falta um produto, confira se tem **Tem vencimento** marcado e se o lote dele tem data.
 - O que já está em **Avariados** aparece só se você escolhe esse depósito no filtro.
 
@@ -118,7 +121,7 @@ id: informes-que-mas-sale
 pantalla: informes/ventas_producto
 quien: ADMIN
 informe: ventas_producto
-preguntas: O que mais sai? | O que eu mais vendo? | Qual é o meu melhor produto? | Com que produto ganho mais dinheiro? | O que deixa mais lucro?
+preguntas: O que mais sai? | O que eu mais vendo? | Qual é o meu melhor produto? | Quais são os mais vendidos?
 
 O relatório **Vendas por produto** mostra quanto você vendeu de cada produto e quanto ele deixou.
 
@@ -131,6 +134,57 @@ O relatório **Vendas por produto** mostra quanto você vendeu de cada produto e
 - Se **Margem %** diz 100 %, o produto não tinha custo quando foi vendido. Escreva o custo na próxima compra dele.
 - As devoluções se descontam, e o anulado não conta.
 - Para ver os poucos produtos que fazem quase toda a venda, abra o relatório **ABC**.
+
+## Com que produto ganho mais?
+id: informes-que-mas-gana
+pantalla: informes/ventas_producto
+quien: ADMIN
+informe: ventas_producto?orden=-margen
+preguntas: Com que produto ganho mais dinheiro? | O que deixa mais lucro? | Qual é o produto mais rentável? | O que me convém vender?
+
+O que mais vende nem sempre é o que mais deixa. O relatório **Vendas por produto** mostra as duas coisas.
+
+1. Abra **Relatórios** e toque em **Vendas por produto**.
+2. Escolha o **Período** e toque em **Consultar**.
+3. No PC, toque no título **Margem** para ordenar. No celular, toque em **Filtros** e escolha em **Ordenar por**.
+4. Olhe **Margem %**: diz que parte da venda fica para você.
+
+- **Margem** é a venda sem IVA menos o custo. Não desconta aluguel nem salários.
+- Se **Margem %** diz 100 %, o produto não tinha custo quando foi vendido.
+
+## O que falta entregar?
+id: informes-que-falta-entregar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=SALIDA
+preguntas: O que falta entregar? | Que pedidos tenho pendentes? | O que é preciso preparar hoje? | Que pedidos estão atrasados? | Quantos pedidos faltam?
+
+O relatório **A entregar e a chegar** junta todos os pedidos abertos, produto por produto.
+
+1. Abra **Relatórios** e toque em **A entregar e a chegar**.
+2. Em **Tipo**, escolha **Saída** e toque em **Consultar**.
+3. Olhe **Entrega**: no alto está o que se entrega primeiro.
+4. Para preparar um, toque no **Documento** dele. Abre pronto para entregar.
+
+- Para levar a lista ao depósito, toque em **Exportar** e escolha **Imprimir ou salvar em PDF**.
+- Se este relatório não aparece, o seu negócio não usa pedidos. Peça ao suporte que ligue **Usar pedidos e compras a chegar**.
+
+## O que falta chegar?
+id: informes-que-falta-llegar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=ENTRADA
+preguntas: O que falta chegar? | Que compras não chegaram? | O que está a caminho? | O que o fornecedor ainda deve mandar?
+
+O relatório **A entregar e a chegar** junta também as compras que você espera.
+
+1. Abra **Relatórios** e toque em **A entregar e a chegar**.
+2. Em **Tipo**, escolha **Entrada** e toque em **Consultar**.
+3. Olhe **Contato** para saber a quem ligar, e **Entrega** para saber quando chega.
+4. Quando chegar, toque no **Documento** dela. Abre pronto para receber.
+
+- Uma compra sem data fica no fim.
+- Se este relatório não aparece, o seu negócio não usa compras a chegar. Peça ao suporte que ligue **Usar pedidos e compras a chegar**.
 
 ## Quanto vale o meu estoque?
 id: informes-cuanto-vale

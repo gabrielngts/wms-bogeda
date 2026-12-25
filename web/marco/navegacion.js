@@ -5,6 +5,7 @@ import { t } from '../base/idioma.js';
 import { vacio } from '../base/partes.js';
 import { esperada } from '../base/servidor.js';
 import { latir } from './latido.js';
+import { anotarVisita } from './recuerdo.js';
 import { hayVersion } from './version.js';
 
 let rutas = [], main = null, vuelta = 0, anterior = null;
@@ -68,7 +69,9 @@ export async function repintar() {
   main.removeAttribute('aria-busy');
   main.replaceChildren(nodo);
   latir();
-  document.title = `${main.querySelector('h1')?.textContent || t('Inicio')} · Bodega`;
+  const titulo = main.querySelector('h1')?.textContent;
+  document.title = `${titulo || t('Inicio')} · Bodega`;
+  anotarVisita(camino, titulo, seccion);
   scrollTo(0, volviendo ? alturas.get(donde) || 0 : 0);
   if (conRaton()) main.querySelector('[data-foco], .lector [data-lector]')?.focus();
 }

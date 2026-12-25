@@ -82,6 +82,24 @@ Use it to deduct from the stock what you sold with another system, such as the t
 - If it says «3 products go below zero. The import goes on and they are marked for review.», record the missing purchase or count those products.
 - If it warns that a product was counted that day or later, take out of the file what you sold before the count.
 
+## Compare a spreadsheet with the stock
+id: importar-comparar
+pantalla: mas/importar
+quien: ADMIN
+preguntas: How do I compare my Excel with the app? | Does my spreadsheet match the stock? | Which products do not match my inventory? | How do I check without changing anything? | I have another system and want to see the differences
+
+Use it to know what matches and what does not between your spreadsheet and the app. It only looks: it changes nothing.
+
+1. Choose at the top the warehouse you want to compare.
+2. Open **Import** and check **Compare only**.
+3. Tap **Choose file**. The spreadsheet needs **Code or SKU** and **Quantity**.
+4. See how many there are in **Match**, **Do not match**, **Only in the spreadsheet** and **Only in the app**.
+5. To keep the full list, tap **Download as Excel**.
+
+- The difference is what the app has minus what the spreadsheet says.
+- **Only in the spreadsheet** are codes the app does not know. Check if they are misspelled or if the product is missing.
+- To correct the stock, count those products in **Count**.
+
 ## Paste a table and check the columns
 id: importar-columnas
 pantalla: mas/importar

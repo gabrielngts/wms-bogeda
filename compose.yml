@@ -29,6 +29,7 @@ services:
       CLAVE_SECRETA: ${CLAVE_SECRETA:?rode instalar.sh}
       DOMINIO: ${DOMINIO:?rode instalar.sh}
       CODIGO_ALTA: ${CODIGO_ALTA:-}
+      SOPORTE: ${SOPORTE:-}
       DESARROLLO: "0"
     healthcheck:
       test:

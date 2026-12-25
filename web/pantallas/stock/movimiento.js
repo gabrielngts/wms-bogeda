@@ -3,7 +3,7 @@ import { esAdmin, estado, todasLasBodegas } from '../../base/estado.js';
 import { redondo } from '../../base/formato.js';
 import { t } from '../../base/idioma.js';
 import { hoy } from '../../local/almacen.js';
-import { borrarBorrador, guardarBorrador, leerBorrador, nuevo } from '../../local/borrador.js';
+import { borrarBorrador, guardarBorrador, leerBorrador, lineaDe, nuevo } from '../../local/borrador.js';
 import { deAqui } from '../../local/catalogo.js';
 import { sinDecirLote } from './comun.js';
 
@@ -80,11 +80,8 @@ export class Movimiento {
 
   /** Soma na linha que já existe (com dois lotes, na última que se abriu) ou abre uma. */
   sumar(p, factor) {
-    const { nombre, sku, unidad, ubicacion, controla_lote, disponible, costo, precio } = { ...p, ...this.producto(p.id) };
-    let x = this.lineas.find((l) => l.id === p.id);
-    if (x) Object.assign(x, { cantidad: redondo((x.cantidad || 0) + factor), disponible });
-    else x = this.abrir({ id: p.id, nombre, sku, unidad, ubicacion, controla_lote, disponible, cantidad: factor, costo: null, actual: costo, precio });
-    return x;
+    const este = { ...p, ...this.producto(p.id) }, x = this.lineas.find((l) => l.id === p.id);
+    return x ? Object.assign(x, { cantidad: redondo((x.cantidad || 0) + factor), disponible: este.disponible }) : this.abrir(lineaDe(este, factor));
   }
   abrir(x) {
     this.lineas.unshift(x);

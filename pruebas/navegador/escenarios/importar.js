@@ -1,6 +1,6 @@
-// Importar de arquivo ou tabela colada: contatos, compras, vendas e produtos. No PC e no celular.
+// Importar de arquivo ou tabela colada: contatos, compras, vendas e produtos. E só comparar. No PC e no celular.
 const { abrir, ana, ok, correr } = require('../base');
-const { producto } = require('../pasos');
+const { producto, ficha, en } = require('../pasos');
 
 const PASOS = '.importar .pasos';
 const IMPORTAR = `${PASOS} button.principal`;
@@ -125,12 +125,33 @@ async function productosEnUtf16(p) {
   ok('SKU com zeros à esquerda', nandu?.sku === '0077', nandu);
 }
 
+/** Uma planilha ao lado do estoque: nada muda, e o que não calza leva à ficha. */
+async function comparar(p, marca) {
+  const aceite = await ficha(p, 'aceite'), candado = await ficha(p, 'candado');
+  const hay = en(aceite, 'Central').fisico;
+  await p.ir('mas/importar');
+  await elegirTipo(p, 'comparar');
+  const resumen = await pegar(p, [['codigo', 'stock', 'nombre'], [aceite.sku, String(hay + 4), ''], [candado.sku, String(en(candado, 'Central').fisico), ''], ['X-99', '3', 'Martillo']]);
+  ok(`${marca} conta cada grupo`, /Cuadran 1 No cuadran 1 Solo en la planilla 1 Solo en la app \d+/.test(resumen), resumen);
+  ok(`${marca} diz o que há de cada lado`, resumen.includes(`planilla ${hay + 4} · app ${hay} −4`), resumen);
+  ok(`${marca} o que o app não conhece`, /Martillo X-99 · planilla 3 −3/.test(resumen), resumen);
+  ok(`${marca} não oferece importar`, await p.locator(IMPORTAR).count() === 0);
+  await p.foto(`comparar-${marca}`);
+  const [descarga] = await Promise.all([p.waitForEvent('download'), p.click(`${PASOS} button:has-text("Bajar en Excel")`)]);
+  ok(`${marca} se baixa em Excel`, /^Comparación .*\.xlsx$/.test(descarga.suggestedFilename()), descarga.suggestedFilename());
+  await p.click(`${PASOS} a.fila >> nth=0`);
+  await p.waitForSelector('.ficha');
+  ok(`${marca} leva à ficha`, p.url().endsWith('/productos/' + aceite.id), p.url());
+  ok(`${marca} o estoque não mudou`, en(await ficha(p, 'aceite'), 'Central').fisico === hay);
+}
+
 correr(async () => {
   for (const [marca, ancho] of [['pc', 1280], ['celular', 390]]) {
     const p = await abrir(ana, { ancho });
     await contactos(p, marca);
     await compras(p, marca);
     await ventas(p, marca);
+    await comparar(p, marca);
     if (marca === 'pc') {
       await ventasDeArchivo(p);
       await productosConStock(p);

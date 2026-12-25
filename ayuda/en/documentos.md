@@ -39,7 +39,7 @@ Use it to undo a document that was recorded wrong. A closed document is not edit
 id: documentos-pendientes
 pantalla: documentos
 quien: ADMIN, BODEGA
-preguntas: What do I still have to deliver? | Which purchases have not arrived? | How do I cancel an order? | How do I change an order I already saved? | The customer changed their mind about an order
+preguntas: Where do I see what is pending? | How do I cancel an order? | How do I change an order I already saved? | The customer changed their mind about an order
 
 Use it to see the orders to deliver and the purchases on the way, and to change the ones that no longer apply.
 
@@ -50,7 +50,7 @@ Use it to see the orders to deliver and the purchases on the way, and to change 
 5. To correct the list, tap **Change the order** or **Change the purchase**. It is voided, and the list comes back for you to correct it and save it again.
 6. If it is no longer needed, tap **Void**. The stock does not change, and what was reserved becomes free.
 
-- If you do not see **Pending**, the administrator turns on **Use orders and purchases on the way** in **Company and options**.
+- If you do not see **Pending**, ask support to turn on **Use orders and purchases on the way**.
 - If you do not see the buttons to change or void, ask the person who created the document or the administrator. You also need signal.
 - If it says «First finish the goods out you left halfway.», record or clear that list in **Goods out** and try again.
 

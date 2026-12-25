@@ -7,8 +7,8 @@ O fuso do banco é `America/Santiago`, igual ao do Django, então «hoje» é o 
 
 | Tabela | O que guarda | Quem escreve |
 |---|---|---|
-| `empresa` | Uma linha por cliente do app: opções, IVA e `version`, que sobe a cada mudança | `cuentas/sesion.py` (alta), `cuentas/api.py` (opções), `tocar` em `nucleo/base.py` (versão) |
-| `usuario` | Pessoa, papel, idioma, PIN e senha em resumo | `cuentas/sesion.py`, `cuentas/api.py` |
+| `empresa` | Uma linha por cliente do app: opções, IVA e `version`, que sobe a cada mudança | `cuentas/sesion.py` (alta), `cuentas/api.py` (dados), `cuentas/parametros.py` (opções), `tocar` em `nucleo/base.py` (versão) |
+| `usuario` | Pessoa, papel, idioma, PIN e senha em resumo. `recuerdo` (JSON) traz as preferências e o último que abriu | `cuentas/sesion.py`, `cuentas/api.py` |
 | `bodega` | Lugar com estoque: `NORMAL` ou `DANADOS` | `cuentas/`, e `Libro.danados` cria a de danificados se falta |
 | `contacto` | Fornecedor, cliente ou os dois | `catalogo/contactos.py`, `importar/contactos.py`, `importar/compras.py` |
 | `producto` | SKU, nome, unidade, preço com IVA, custo médio sem IVA | `catalogo/productos.py`, `importar/productos.py`. O custo: só `stock/libro.py` |

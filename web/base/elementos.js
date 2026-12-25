@@ -47,6 +47,10 @@ const TRAZOS = {
   persona: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 3.5-6 8-6s8 2 8 6',
   menu: 'M4 5h16v14H4zM9.5 5v14',
   copiar: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  etiquetas: 'M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5zM8 8v.5',
+  teclado: 'M3 6h18v12H3zM7 10v.5M12 10v.5M17 10v.5M8 14h8',
+  mensaje: 'M4 5h16v11H10l-6 4.5z',
+  consultor: 'M4 4h16v12H10l-6 4.5zM10 8.6a2 2 0 1 1 2.8 1.8c-.5.3-.8.6-.8 1.1M12 13.4v.4',
   irse: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',
   codigo: 'M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12',
 };
@@ -68,12 +72,24 @@ export function escuchar(zona, evento, f) {
   addEventListener(evento, oir);
 }
 
+/**
+ * A tecla com o nome que o app usa. Num notebook as F mudam o volume ou o brilho e não chegam ao navegador:
+ * cada uma tem outra que sempre chega. Alt+1 é F2, Ctrl+Enter é F10.
+ */
+export function teclaDe(ev) {
+  const ctrl = ev.ctrlKey || ev.metaKey;
+  if (ev.key === 'Enter' && ctrl !== ev.altKey) return ctrl ? 'F10' : 'F9';
+  if (!ev.altKey && !ctrl) return ev.key;
+  return (!ctrl && { Digit1: 'F2', Digit2: 'F4', Digit3: 'F6', Digit4: 'F8' }[ev.code]) || '';
+}
+
 /** Teclas desta tela: { F10: registrar }. Com um diálogo aberto, não valem. */
 export const atajos = (zona, teclas) => escuchar(zona, 'keydown', (ev) => {
-  if (!teclas[ev.key] || document.querySelector('dialog[open]')) return;
+  const f = teclas[teclaDe(ev)];
+  if (!f || document.querySelector('dialog[open]')) return;
   // Sem isto, o mesmo Esc fecharia a pergunta que acabou de abrir.
   ev.preventDefault();
-  teclas[ev.key]();
+  f();
 });
 
 /** No computador o foco volta sozinho ao campo. No celular isso abriria o teclado. */

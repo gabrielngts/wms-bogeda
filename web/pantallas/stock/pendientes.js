@@ -13,7 +13,7 @@ import { enEspera, quitarDeCola, reintentar } from '../../local/cola.js';
 import { sinSubir } from '../../local/conteos.js';
 import { enBodegaDe } from '../../marco/moldura.js';
 import { ir } from '../../marco/navegacion.js';
-import { TERMINA } from './comun.js';
+import { TERMINA } from '../comun.js';
 import { cualBorrador } from './preparacion.js';
 
 export async function pendientes() {

@@ -13,7 +13,7 @@ Un informe es una tabla lista con tus datos de este momento.
 3. Cambia los filtros, como **Período** o **Categoría**. En el celular, toca primero **Filtros**.
 4. Toca **Consultar**.
 5. Para encontrar una fila, escribe en **Buscar en el resultado**.
-6. En el PC, toca el título de una columna para ordenar. Tócalo otra vez para dar vuelta el orden.
+6. En el PC, toca el título de una columna para ordenar. Tócalo otra vez para dar vuelta el orden. En el celular, toca **Filtros** y elige en **Ordenar por**.
 
 - Si dice «Nada en este informe», prueba con otro período u otros filtros.
 - Si dice «Se ven las primeras 1.000 filas de 3.500. Los totales cuentan todas.», expórtalo a Excel para verlas todas.
@@ -63,7 +63,7 @@ Sirve para partir de un informe listo, elegir sus columnas y guardarlo con otro 
 id: informes-que-comprar
 pantalla: informes/reponer
 quien: ADMIN, BODEGA, CONSULTA
-informe: reponer
+informe: reponer?orden=disponible
 preguntas: ¿Qué tengo que comprar? | ¿Qué me falta en la bodega? | ¿Qué le pido al proveedor? | ¿Qué productos se están acabando? | ¿Cuánto tengo que reponer?
 
 El informe **Reponer** muestra los productos que llegaron a su mínimo y cuánto pedir de cada uno.
@@ -72,10 +72,13 @@ El informe **Reponer** muestra los productos que llegaron a su mínimo y cuánto
 2. Mira **Pedir**: es lo que falta para llegar al máximo. Sin máximo, la app usa el doble del mínimo.
 3. Compara con **Salió en 30 días** para ver si esa cantidad te alcanza.
 4. Mira **Por llegar**: es lo que ya compraste. **Pedir** ya lo descuenta.
-5. Para armar el pedido de un proveedor, elígelo en **Proveedor** y toca **Consultar**.
+5. Toca el botón **Pedir**. La app arma un grupo por cada proveedor y bodega.
+6. Toca **Crear compra**. Revisa las cantidades y toca **Dejar por llegar**.
+7. Para mandar la lista, toca **Enviar por WhatsApp**. Usa el teléfono del proveedor.
 
 - Si falta un producto, no tiene mínimo o todavía hay suficiente. El mínimo se pone en su ficha.
-- El filtro usa el **Proveedor habitual** que tiene la ficha de cada producto.
+- El grupo usa el **Proveedor habitual** que tiene la ficha de cada producto.
+- Si no aparece **Crear compra**, tu negocio no usa compras por llegar. Pide al soporte que las active.
 
 ## ¿Qué vence este mes?
 id: informes-que-vence
@@ -92,7 +95,7 @@ El informe **Vencimientos** muestra, lote por lote, lo que ya venció y lo que v
 4. Mira **Días para vencer**: es lo que queda. Un número negativo dice que ya venció.
 5. Mira **Cantidad**: es lo que tienes de ese lote. El administrador ve también **Valor al costo**.
 
-- Si no ves el informe, el administrador activa **Usar lotes y vencimiento** en **Empresa y opciones**.
+- Si no ves el informe, pide al soporte que active **Usar lotes y vencimiento**.
 - Si falta un producto, revisa que tenga marcado **Tiene vencimiento** y que su lote tenga fecha.
 - Lo que ya está en **Dañados** aparece solo si eliges esa bodega en el filtro.
 
@@ -118,7 +121,7 @@ id: informes-que-mas-sale
 pantalla: informes/ventas_producto
 quien: ADMIN
 informe: ventas_producto
-preguntas: ¿Qué es lo que más sale? | ¿Qué es lo que más vendo? | ¿Cuál es mi mejor producto? | ¿Con qué producto gano más plata? | ¿Qué deja más ganancia?
+preguntas: ¿Qué es lo que más sale? | ¿Qué es lo que más vendo? | ¿Cuál es mi mejor producto? | ¿Cuáles son los más vendidos?
 
 El informe **Ventas por producto** muestra cuánto vendiste de cada producto y cuánto te dejó.
 
@@ -131,6 +134,57 @@ El informe **Ventas por producto** muestra cuánto vendiste de cada producto y c
 - Si **Margen %** dice 100 %, el producto no tenía costo cuando se vendió. Escríbelo en su próxima compra.
 - Las devoluciones se restan, y lo anulado no cuenta.
 - Para ver los pocos productos que hacen casi toda la venta, abre el informe **ABC**.
+
+## ¿Con qué producto gano más?
+id: informes-que-mas-gana
+pantalla: informes/ventas_producto
+quien: ADMIN
+informe: ventas_producto?orden=-margen
+preguntas: ¿Con qué producto gano más plata? | ¿Qué deja más ganancia? | ¿Cuál es el producto más rentable? | ¿Qué me conviene vender?
+
+Lo que más se vende no siempre es lo que más deja. El informe **Ventas por producto** muestra las dos cosas.
+
+1. Abre **Informes** y toca **Ventas por producto**.
+2. Elige el **Período** y toca **Consultar**.
+3. En el PC, toca el título **Margen** para ordenar. En el celular, toca **Filtros** y elige en **Ordenar por**.
+4. Mira **Margen %**: dice qué parte de la venta te queda.
+
+- **Margen** es la venta sin IVA menos el costo. No descuenta arriendo ni sueldos.
+- Si **Margen %** dice 100 %, el producto no tenía costo cuando se vendió.
+
+## ¿Qué falta entregar?
+id: informes-que-falta-entregar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=SALIDA
+preguntas: ¿Qué me falta entregar? | ¿Qué pedidos tengo pendientes? | ¿Qué hay que preparar hoy? | ¿Qué pedidos están atrasados? | ¿Cuántos pedidos faltan?
+
+El informe **Por entregar y por llegar** junta todos los pedidos abiertos, producto por producto.
+
+1. Abre **Informes** y toca **Por entregar y por llegar**.
+2. En **Tipo**, elige **Salida** y toca **Consultar**.
+3. Mira **Entrega**: arriba está lo que se entrega primero.
+4. Para preparar uno, toca su **Documento**. Se abre listo para entregar.
+
+- Para llevar la lista a la bodega, toca **Exportar** y elige **Imprimir o guardar en PDF**.
+- Si no aparece este informe, tu negocio no usa pedidos. Pide al soporte que active **Usar pedidos y compras por llegar**.
+
+## ¿Qué falta por llegar?
+id: informes-que-falta-llegar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=ENTRADA
+preguntas: ¿Qué falta por llegar? | ¿Qué compras no han llegado? | ¿Qué viene en camino? | ¿Qué me debe mandar el proveedor?
+
+El informe **Por entregar y por llegar** junta también las compras que esperas.
+
+1. Abre **Informes** y toca **Por entregar y por llegar**.
+2. En **Tipo**, elige **Entrada** y toca **Consultar**.
+3. Mira **Contacto** para saber a quién llamar, y **Entrega** para saber cuándo llega.
+4. Cuando llegue, toca su **Documento**. Se abre listo para recibir.
+
+- Una compra sin fecha queda al final.
+- Si no aparece este informe, tu negocio no usa compras por llegar. Pide al soporte que active **Usar pedidos y compras por llegar**.
 
 ## ¿Cuánto vale mi stock?
 id: informes-cuanto-vale

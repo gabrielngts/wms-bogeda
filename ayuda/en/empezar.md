@@ -9,9 +9,8 @@ preguntas: How do I sign in? | I can't get in | It says my password is wrong | H
 Use this to open the app with your user. Everything you record carries your name.
 
 1. Open the address of the app. The first time, you need a connection.
-2. If you want another language, tap it above the form.
-3. Enter your **Email** and your **Password**. Tap **View** to check what you typed.
-4. Tap **Sign in**.
+2. Enter your **Email** and your **Password**. Tap **View** to check what you typed.
+3. Tap **Sign in**.
 
 - If you see «Wrong email or password.», check both. If it still fails, ask the administrator if your user is active.
 - If you see «Too many attempts. Wait 15 minutes.», wait that long and try again.
@@ -70,7 +69,7 @@ The app locks after some time without use. With a PIN you get back in with 4 dig
 - If you forgot the PIN, tap **Use my password**. Then create another one in **Change PIN**.
 - If you see «It does not match. Try again.», type it again. At the fifth mistake, you sign in with your email and password.
 - If you see «Too many attempts. Wait until you have a connection.», connect to the internet and try again.
-- The administrator changes the lock time in **Company and options**, under **Ask for PIN after**.
+- The administrator sees the lock time in **Company and options**. To change it, they ask support.
 
 ## Change the language or the colors
 id: empezar-idioma-colores
@@ -84,7 +83,8 @@ Use this to read the app in Spanish, Portuguese or English, with a light or dark
 2. In **Language**, choose yours. The app opens again in that language.
 3. In **Colors**, choose **Light**, **Dark** or **Same as device**.
 
-- The language is also saved in your account. The colors apply only to that device.
+- The language, the colors and the warehouse stay in your account. When you sign in on another device, you carry on the same.
+- The sign-in screen uses the language of the last account used on that device.
 - Change the language while you have a connection. Without one, a language you never used on that device may stay in Spanish.
 - Numbers and prices always follow the format of Chile, like `1.234,5`.
 
@@ -92,7 +92,7 @@ Use this to read the app in Spanish, Portuguese or English, with a light or dark
 id: empezar-inicio
 pantalla: inicio
 quien: ADMIN, BODEGA, CONSULTA
-preguntas: What do I have to do today? | What is pending? | What is the home screen for? | Where do I see what is missing? | What is about to run out?
+preguntas: What tasks are there for today? | What is pending? | What is the home screen for? | Where do I see what is missing? | What is about to run out?
 
 Home shows what needs doing today in the warehouse you chose at the top.
 
@@ -100,11 +100,31 @@ Home shows what needs doing today in the warehouse you chose at the top.
 2. Look at **For today**. It lists the orders to prepare, the purchases on the way, what is about to expire and what is about to run out.
 3. Tap a row to open that task.
 4. To record something, use the **Goods in**, **Goods out** or **Count** buttons.
-5. Look at **Latest movements** to check what is recent. Tap **View all** to open the full list.
+5. In **Pick up where you left off**, tap the last thing you opened: a product, a document or a report.
+6. Look at **Latest movements** to check what is recent. Tap **View all** to open the full list.
 
 - If you see «All up to date.», nothing is pending in that warehouse.
 - If you work with more than one warehouse, change it at the top to see the tasks of another.
 - If your permission is **View only**, you do not see the buttons to record or the movements.
+
+## Ask the assistant
+id: empezar-consultor
+pantalla: consultor
+quien: ADMIN, BODEGA, CONSULTA
+preguntas: What can I ask you? | How do I use the assistant? | What are you able to answer? | Where is the help? | How do I ask something?
+
+The assistant answers with the data of your business right now, or shows you the steps to do something.
+
+1. Open **Assistant**. On the phone, it is at the top and inside **More**.
+2. In **Type your question**, write the way you talk, like `how much oil is left?`.
+3. Tap **Ask**.
+4. If several products are similar, tap the one you want.
+5. To go on with the same product, just ask `and where is it?`.
+
+- About a product you can ask how much is left, where it is, its price, who moved it, when it arrived, who you buy it from and how long it lasts.
+- About the business you can ask what to buy, what expires, how much you sold yesterday, what is left to deliver and how much you lost.
+- The assistant changes nothing. If it does not know something or the product does not exist, it says so.
+- It needs a signal.
 
 ## Install the app on your phone
 id: empezar-instalar
@@ -136,5 +156,5 @@ Each user has a permission. The app hides what that permission cannot do.
 
 - **Administrator**: does everything. It is the only one that sees costs, changes prices, imports, creates users and changes the options.
 - **Warehouse**: records goods in, goods out, transfers and counts. It also creates products, suppliers and customers.
-- **Warehouse** adjusts the stock and closes counts only if the administrator turns on **Warehouse users can adjust** in **Company and options**.
+- **Warehouse** adjusts the stock and closes counts only if **Warehouse users can adjust** is on in **Company and options**.
 - **View only**: looks at products, stock and reports. It does not record anything.

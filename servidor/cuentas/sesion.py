@@ -1,5 +1,6 @@
 """Entrar, sair, criar a conta, PIN e senha própria."""
 import hmac
+import re
 import secrets
 import time
 
@@ -29,7 +30,7 @@ def quien(u):
     for b in Bodega.objects.filter(empresa=e, activa=True):
         bodegas[b.tipo].append({"id": b.pk, "nombre": b.nombre})
     return {
-        "usuario": {**ver(u, ("id", "nombre", "email", "rol", "idioma")), "tiene_pin": bool(u.pin)},
+        "usuario": {**ver(u, ("id", "nombre", "email", "rol", "idioma", "recuerdo")), "tiene_pin": bool(u.pin)},
         "empresa": {**ver(e, ("nombre", "iva", "minutos_bloqueo", "vende_sin_stock", "usa_pedidos", "usa_lotes",
                               "dias_aviso")), "puede_ajustar": u.puede_ajustar},
         "bodegas": bodegas[Bodega.NORMAL], "danados": next(iter(bodegas[Bodega.DANADOS]), None),
@@ -41,10 +42,10 @@ def _yo(request):
     get_token(request)
     u = request.user
     if not u.is_authenticated:
-        return {"usuario": None, "alta": _alta(), "sistema": programa()}
+        return {"usuario": None, "alta": _alta(), "sistema": {**programa(), "soporte": settings.SOPORTE}}
     if "codigo" not in request.session:  # entrou antes de existir o código
         _marcar(request, u, "sesion")
-    return {**quien(u), "sistema": {**programa(), "instalacion": instalacion(u.empresa_id),
+    return {**quien(u), "sistema": {**programa(), "soporte": settings.SOPORTE, "instalacion": instalacion(u.empresa_id),
                                     "sesion": request.session["codigo"]}}
 
 
@@ -173,6 +174,9 @@ def cambiar_yo(request, datos):
     if "idioma" in datos:
         u.idioma = v.opcion(datos["idioma"], IDIOMAS, "Elige un idioma de la lista.")
         u.save(update_fields=["idioma"])
+    if "recuerdo" in datos:
+        u.recuerdo = _recuerdo(datos["recuerdo"])
+        u.save(update_fields=["recuerdo"])
     if not {"pin", "clave_nueva"} & set(datos):
         return _yo(request)
     if "pin" in datos and not (isinstance(pin, str) and pin.isascii() and pin.isdigit() and len(pin) == 4):
@@ -186,6 +190,19 @@ def cambiar_yo(request, datos):
     if "clave_nueva" in datos:
         cambiar_clave(request, u, datos["clave_nueva"])
     return _yo(request)
+
+
+def _recuerdo(crudo):
+    """Só o que a tela sabe usar, e pouco: isto volta em cada pedido de «yo»."""
+    malo, r = Aviso("No se entendió el pedido."), crudo if isinstance(crudo, dict) else {}
+    bodega, tema, historial = r.get("bodega"), r.get("tema", ""), r.get("historial", [])
+    if not (bodega is None or type(bodega) is int) or tema not in ("", "claro", "oscuro") or not isinstance(historial, list) or len(historial) > 8:
+        raise malo
+    for x in historial:
+        if not (isinstance(x, list) and [type(y) for y in x] == [str, str, str, int] and re.fullmatch(r"[a-z]+/[\w-]{1,40}", x[0])
+                and len(x[1]) <= 120 and re.fullmatch(r"[a-z]{1,20}", x[2]) and 0 < x[3] < 2**53):
+            raise malo
+    return {"bodega": bodega, "tema": tema, "historial": historial}
 
 
 def cambiar_clave(request, u, clave):

@@ -38,7 +38,7 @@ class Informe:
 LISTOS = {
     "reponer": Informe(
         "Reponer", "Lo que está en el mínimo o menos, y cuánto pedir para llegar al máximo. Sin máximo, el doble del mínimo.",
-        "stock", "stock", ("producto", "sku", "bodega", "proveedor", "disponible", "por_llegar", "minimo", "maximo", "salida30", "pedir"),
+        "stock", "stock", ("producto", "sku", "bodega", "proveedor", "disponible", "pedir", "por_llegar", "minimo", "maximo", "salida30"),
         ("bodega", "categoria", "proveedor"), {"ver": "bajo"}, "producto", roles=TODOS),
     "vencimientos": Informe(
         "Vencimientos", "Lo vencido y lo que vence pronto, lote por lote.",
@@ -77,6 +77,10 @@ LISTOS = {
         "Diferencias de conteo", "Lo que no calzó en los conteos cerrados.",
         "control", "documentos", ("dia", "documento", "producto", "sku", "bodega", "sistema", "contada", "diferencia", "valor_diferencia", "quien"),
         ("periodo", "bodega", "categoria"), {"periodo": "90", "ver": "diferencias"}, "-dia"),
+    "pendientes": Informe(
+        "Por entregar y por llegar", "Los pedidos que faltan entregar y las compras que no han llegado, producto por producto.",
+        "control", "documentos", ("entrega", "documento", "contacto", "producto", "sku", "bodega", "pedida"),
+        ("tipo", "bodega", "categoria"), {"ver": "abiertos"}, "entrega", si="usa_pedidos"),
     "movimientos": Informe(
         "Movimientos", "Todo lo que entró y salió, producto por producto.",
         "control", "movimientos", ("fecha", "documento", "motivo", "producto", "sku", "bodega", "cantidad", "saldo", "quien"),

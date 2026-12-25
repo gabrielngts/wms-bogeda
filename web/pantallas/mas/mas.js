@@ -10,19 +10,21 @@ import { api, sesion } from '../../base/servidor.js';
 import { guardarPin } from '../../local/pin.js';
 import { ajustesDelAparato } from '../../marco/ajustes.js';
 import { grupos } from '../../marco/menu.js';
-import { copiarDatos, datosDeSoporte } from '../../marco/pie.js';
+import { contactoDeSoporte, copiarDatos, datosDeSoporte, versionConPuerta } from '../../marco/pie.js';
 import { empezar } from '../../marco/sesion.js';
 import { filaQueSigue } from '../comun.js';
 
 export async function mas({ q }) {
-  const { usuario, empresa } = estado, abrir = { pin, clave }[q.get('abrir')];
+  const { usuario, empresa } = estado, contacto = contactoDeSoporte(), abrir = { pin, clave }[q.get('abrir')];
   if (abrir) {
     history.replaceState(history.state, '', '#/mas');
     setTimeout(abrir);
   }
   const administra = grupos().find((g) => g.enlaces.some(([ruta]) => ruta.startsWith('mas/')));
   return h('div', null, cabeza(t('Más'), { dibujo: 'mas' }),
-    h('section.solo-movil', null, h('div.lista', null, filaQueSigue({ href: '#/informes' }, t('Informes'), t('Ventas, stock y compras, para ver o llevar a Excel')))),
+    h('section.solo-movil', null, h('div.lista', null,
+      filaQueSigue({ href: '#/consultor' }, t('Consultor'), t('Pregunta por tu stock o cómo se hace algo')),
+      filaQueSigue({ href: '#/informes' }, t('Informes'), t('Ventas, stock y compras, para ver o llevar a Excel')))),
     administra && h('section', null, h('h2', null, empresa.nombre), h('div.lista', null,
       administra.enlaces.map(([ruta,, titulo, texto]) => filaQueSigue({ href: '#/' + ruta }, titulo, texto)))),
     h('section', null, h('h2', null, `${usuario.nombre} · ${ROL[usuario.rol]}`), h('div.lista', null,
@@ -31,7 +33,8 @@ export async function mas({ q }) {
       h('button.fila', { onclick: (ev) => sesion.salir(ev.currentTarget) }, h('span.crece', null, h('b', null, t('Salir')))))),
     h('section', null, h('h2', null, t('Este aparato')), h('div.papel.rejilla', null, ajustesDelAparato())),
     h('section', null, h('h2', null, t('Datos para el soporte'), h('button.quieto', { onclick: copiarDatos }, t('Copiar'))),
-      h('div.papel', null, datosDeSoporte().map(([n, v]) => par(n, v)))));
+      h('div.papel', null, contacto && par(t('Contacto'), contacto),
+        datosDeSoporte().map(([n, v], i) => par(n, i ? v : versionConPuerta())))));
 }
 
 const deClave = (k, nombre, props) => ({ k, nombre, tipo: 'password', maximo: 200, ...props });

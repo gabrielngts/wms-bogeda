@@ -3,5 +3,6 @@
 !manage.py
 !servidor
 !web
+!ayuda
 **/__pycache__
 servidor/pruebas

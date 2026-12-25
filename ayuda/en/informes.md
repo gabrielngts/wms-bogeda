@@ -13,7 +13,7 @@ A report is a ready-made table with your data as it is right now.
 3. Change the filters, such as **Period** or **Category**. On the phone, tap **Filters** first.
 4. Tap **Run**.
 5. To find a row, type in **Search the result**.
-6. On the PC, tap the title of a column to sort. Tap it again to reverse the order.
+6. On the PC, tap the title of a column to sort. Tap it again to reverse the order. On the phone, tap **Filters** and choose in **Sort by**.
 
 - If it says «Nothing in this report», try another period or other filters.
 - If it says «Showing the first 1.000 rows of 3.500. Totals count them all.», export it to Excel to see them all.
@@ -63,7 +63,7 @@ Use it to start from a ready-made report, choose its columns and save it with an
 id: informes-que-comprar
 pantalla: informes/reponer
 quien: ADMIN, BODEGA, CONSULTA
-informe: reponer
+informe: reponer?orden=disponible
 preguntas: What do I have to buy? | What am I short of? | What do I order from the supplier? | Which products are running out? | How much do I have to restock?
 
 The **Restock** report shows the products that reached their minimum and how many to order of each.
@@ -72,17 +72,20 @@ The **Restock** report shows the products that reached their minimum and how man
 2. Look at **To order**: it is what is missing to reach the maximum. Without a maximum, the app uses twice the minimum.
 3. Compare it with **Out in 30 days** to see if that quantity is enough.
 4. Look at **On the way**: it is what you already bought. **To order** already takes it off.
-5. To put together the order for one supplier, choose it in **Supplier** and tap **Run**.
+5. Tap the **Order** button. The app makes one group for each supplier and warehouse.
+6. Tap **Create purchase**. Check the quantities and tap **Leave as on the way**.
+7. To send the list, tap **Send by WhatsApp**. It uses the phone number of the supplier.
 
 - If a product is missing, it has no minimum or there is still enough. The minimum is set on its page.
-- The filter uses the **Usual supplier** on the page of each product.
+- The group uses the **Usual supplier** on the page of each product.
+- If **Create purchase** does not appear, your business does not use purchases on the way. Ask support to turn them on.
 
 ## What expires this month?
 id: informes-que-vence
 pantalla: informes/vencimientos
 quien: ADMIN, BODEGA, CONSULTA
 informe: vencimientos
-preguntas: What expires this month? | What is about to expire? | Do I have anything expired? | Which goods do I have to sell soon?
+preguntas: What is about to expire? | What expires this month? | What is about to expire? | Do I have anything expired? | Which goods do I have to sell soon?
 
 The **Expiry dates** report shows, batch by batch, what already expired and what expires soon.
 
@@ -92,7 +95,7 @@ The **Expiry dates** report shows, batch by batch, what already expired and what
 4. Look at **Days to expiry**: it is the time left. A negative number says it already expired.
 5. Look at **Quantity**: it is what you have of that batch. The administrator also sees **Value at cost**.
 
-- If you do not see the report, the administrator turns on **Use batches and expiry** in **Company and options**.
+- If you do not see the report, ask support to turn on **Use batches and expiry**.
 - If a product is missing, check that **Has an expiry date** is ticked and that its batch has a date.
 - What is already in **Damaged** appears only if you choose that warehouse in the filter.
 
@@ -118,7 +121,7 @@ id: informes-que-mas-sale
 pantalla: informes/ventas_producto
 quien: ADMIN
 informe: ventas_producto
-preguntas: What sells the most? | What do I sell most of? | What is my best product? | Which product earns me the most money? | What leaves the most profit?
+preguntas: What sells the most? | What do I sell most of? | What is my best product? | What are the best sellers?
 
 The **Sales by product** report shows how much you sold of each product and how much it left you.
 
@@ -131,6 +134,57 @@ The **Sales by product** report shows how much you sold of each product and how 
 - If **Margin %** says 100 %, the product had no cost when it was sold. Enter it in its next purchase.
 - Returns are taken off, and voided documents do not count.
 - To see the few products that make almost all the sales, open the **ABC** report.
+
+## Which product earns me the most?
+id: informes-que-mas-gana
+pantalla: informes/ventas_producto
+quien: ADMIN
+informe: ventas_producto?orden=-margen
+preguntas: Which product earns me the most money? | What leaves the most profit? | What is the most profitable product? | What should I sell?
+
+What sells the most is not always what leaves the most. The **Sales by product** report shows both.
+
+1. Open **Reports** and tap **Sales by product**.
+2. Choose the **Period** and tap **Run**.
+3. On the PC, tap the title **Margin** to sort. On the phone, tap **Filters** and choose in **Sort by**.
+4. Look at **Margin %**: it says what part of the sale you keep.
+
+- **Margin** is the sale without VAT minus the cost. It does not take off rent or salaries.
+- If **Margin %** says 100 %, the product had no cost when it was sold.
+
+## What is left to deliver?
+id: informes-que-falta-entregar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=SALIDA
+preguntas: What do I still have to deliver? | Which orders are pending? | What has to be prepared today? | Which orders are late? | How many orders are left?
+
+The **To deliver and on the way** report puts together all the open orders, product by product.
+
+1. Open **Reports** and tap **To deliver and on the way**.
+2. In **Type**, choose **Goods out** and tap **Run**.
+3. Look at **Delivery**: at the top is what goes out first.
+4. To prepare one, tap its **Document**. It opens ready to deliver.
+
+- To take the list to the warehouse, tap **Export** and choose **Print or save as PDF**.
+- If this report does not appear, your business does not use orders. Ask support to turn on **Use orders and purchases on the way**.
+
+## What is still to arrive?
+id: informes-que-falta-llegar
+pantalla: informes/pendientes
+quien: ADMIN, BODEGA
+informe: pendientes?tipo=ENTRADA
+preguntas: What is still to arrive? | Which purchases have not arrived? | What is on the way? | What does the supplier still have to send?
+
+The **To deliver and on the way** report also puts together the purchases you are waiting for.
+
+1. Open **Reports** and tap **To deliver and on the way**.
+2. In **Type**, choose **Goods in** and tap **Run**.
+3. Look at **Contact** to know who to call, and at **Delivery** to know when it arrives.
+4. When it arrives, tap its **Document**. It opens ready to receive.
+
+- A purchase with no date goes at the end.
+- If this report does not appear, your business does not use purchases on the way. Ask support to turn on **Use orders and purchases on the way**.
 
 ## How much is my stock worth?
 id: informes-cuanto-vale

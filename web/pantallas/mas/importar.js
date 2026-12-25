@@ -1,13 +1,14 @@
 // A planilha que entra: produtos, contatos, compras ou vendas. De um arquivo, ou colada do Excel ou do Google Sheets.
+// Também a que só se compara com o estoque.
 // Nada se grava até a pessoa ver o resumo. Quem lê e confere é sempre o servidor.
 import { intentar } from '../../base/avisos.js';
 import { h, icono } from '../../base/elementos.js';
 import { estado } from '../../base/estado.js';
-import { claveEn, juntar, num, pesos, tituloDoc, varios } from '../../base/formato.js';
+import { claveEn, conSigno, juntar, num, pesos, redondo, tituloDoc, varios } from '../../base/formato.js';
 import { campo, elegir, opcion } from '../../base/formularios.js';
 import { idioma, t, tn } from '../../base/idioma.js';
 import { cabeza, par } from '../../base/partes.js';
-import { api, esperada, uuid } from '../../base/servidor.js';
+import { api, bajar, esperada, uuid } from '../../base/servidor.js';
 import { ciclo } from '../../local/ciclo.js';
 
 export async function importar() {
@@ -53,13 +54,14 @@ export async function importar() {
   const recuerdo = () => 'columnas-' + tipo;
   /** Os títulos que a pessoa escolheu da última vez: o próximo arquivo do mesmo sistema já vem entendido. */
   const recordar = (r) => localStorage.setItem(recuerdo(), JSON.stringify(Object.fromEntries(Object.entries(r.columnas).map(([k, i]) => [k, r.titulos[i]]))));
-  const pedir = (grabar = false) => {
+  const mandar = (mas) => {
     const f = new FormData();
     f.append('archivo', archivo);
     f.append('datos', JSON.stringify({ tipo, bodega: estado.bodega.id, ...dicho, recuerda: JSON.parse(localStorage.getItem(recuerdo()) || '{}'),
-      fecha: cajaFecha.hidden ? '' : fecha.value, papel: cajaPapel.hidden ? '' : papel.value, importar: grabar }));
-    return api('POST', 'importar', f);
+      fecha: cajaFecha.hidden ? '' : fecha.value, papel: cajaPapel.hidden ? '' : papel.value, ...mas }));
+    return f;
   };
+  const pedir = (importar = false) => api('POST', 'importar', mandar({ importar }));
   async function leer() {
     if (!archivo) return;
     const mio = ++turno;
@@ -74,7 +76,7 @@ export async function importar() {
   }
   function pintar(r) {
     const partes = r.faltan.length ? [h('p.cinta.roja', null, t('Falta decir cuál columna es: {faltan}.', { faltan: r.faltan.join(', ') }))]
-      : [...RESUMEN[tipo](r), problemas(r), grabar(IMPORTA[tipo](r.correctos), r.correctos)];
+      : tipo === 'comparar' ? comparacion(r) : [...RESUMEN[tipo](r), problemas(r), grabar(IMPORTA[tipo](r.correctos), r.correctos)];
     abajo.replaceChildren(...[
       r.hojas.length > 1 && campo(t('Hoja'), elegir(r.hojas.map((x) => [x, x]), r.hoja, { onchange: (ev) => decir({ hoja: ev.target.value, columnas: null }) })),
       h('section', null, h('h2', null, t('Qué es cada columna')), h('div.papel.columnas', null, r.campos.map((c) => columna(r, c)))),
@@ -97,7 +99,8 @@ export async function importar() {
   const nota = (n, texto) => n > 0 && h('p.nota', null, texto);
   const detalles = (n, titulo, ...filas) => n > 0 && h('details.papel.problemas', { open: n <= 5 }, h('summary', null, titulo), filas);
   const problemas = (r) => detalles(r.total_problemas,
-    varios(r.total_problemas, 'fila con problemas. No se importa.', 'filas con problemas. No se importan.'),
+    tipo === 'comparar' ? varios(r.total_problemas, 'fila que no se entiende.', 'filas que no se entienden.')
+      : varios(r.total_problemas, 'fila con problemas. No se importa.', 'filas con problemas. No se importan.'),
     r.problemas.map((p) => h('div.par', null, h('span', null, t('Fila {n}', { n: num(p.fila) })), h('span.rojo', null, p.texto))),
     r.total_problemas > r.problemas.length && h('p.nota', null, t('Se muestran las primeras {n}.', { n: num(r.problemas.length) })));
   const enlaces = (documentos) => documentos.slice(0, 20).map((d, i) => [i > 0 && ', ', h('a', { href: '#/documentos/' + d.id }, tituloDoc(d))]);
@@ -112,6 +115,27 @@ export async function importar() {
   const repetidas = (r, titulo, otras) => r.ya_importados > 0 && h('div.cinta', null,
     h('p', null, h('b', null, titulo), ' ', tn('Están en {documentos}. No se registran otra vez.', { documentos: enlaces(r.documentos_previos) })),
     !r.correctos && h('button', { onclick: () => decir({ otra: uuid(), confirmar: true }) }, otras));
+
+  /** Não grava nada: diz o que não calza e o leva ao Excel. */
+  function comparacion(r) {
+    const { cuadran, distintos, solo_planilla: planilla, solo_app: app } = r.grupos;
+    const fila = (x) => h(x.id ? 'a.fila' : 'div.fila', x.id && { href: '#/productos/' + x.id },
+      h('span.crece', null, h('b', null, x.nombre || x.codigo), h('small', null, juntar(x.nombre && x.codigo,
+        x.planilla !== null && t('planilla {n}', { n: num(x.planilla) }), x.app !== null && t('app {n}', { n: num(x.app) })))),
+      h('b.cifra', { class: x.id && x.planilla !== null ? 'rojo' : '' }, conSigno(redondo((x.app || 0) - (x.planilla || 0)))));
+    const grupo = (titulo, g, ayuda) => g.total > 0 && h('section', null, h('h2', null, `${titulo} · ${num(g.total)}`), h('p.nota', null, ayuda),
+      h('div.lista', null, g.filas.map(fila)), g.total > g.filas.length && h('p.nota', null, t('Se muestran las primeras {n}.', { n: num(g.filas.length) })));
+    recordar(r);
+    return [
+      seccion(t('Resultado en {nombre}', { nombre: estado.bodega.nombre }), par(t('Cuadran'), num(cuadran.total)), par(t('No cuadran'), num(distintos.total)),
+        par(t('Solo en la planilla'), num(planilla.total)), par(t('Solo en la app'), num(app.total))),
+      problemas(r),
+      h('button.ancho', { onclick: (ev) => intentar(ev.currentTarget, () => bajar('importar', `${t('Comparación')} ${claveEn(0)}.xlsx`, mandar({ bajar: true }))) },
+        icono('importar'), t('Bajar en Excel')),
+      grupo(t('No cuadran'), distintos, t('Diferencia: lo que hay en la app menos lo que dice la planilla.')),
+      grupo(t('Solo en la planilla'), planilla, t('La app no conoce estos códigos.')),
+      grupo(t('Solo en la app'), app, t('Tienen stock aquí y la planilla no los trae.'))];
+  }
 
   const RESUMEN = {
     productos: (r) => [
@@ -181,7 +205,8 @@ export async function importar() {
         trae('productos', t('Productos y stock inicial'), t('Crea los que faltan y actualiza los que ya existen.')),
         trae('contactos', t('Proveedores y clientes'), t('Reconoce por RUT o por nombre a los que ya existen.')),
         trae('compras', t('Compras recibidas'), t('Cada factura queda como una entrada, con su costo y su lote.')),
-        trae('ventas', t('Ventas del día'), t('Lo que vendiste con tu otro sistema se descuenta aquí.'))),
+        trae('ventas', t('Ventas del día'), t('Lo que vendiste con tu otro sistema se descuenta aquí.')),
+        trae('comparar', t('Solo comparar'), t('Dice qué cuadra con tu stock y qué no. No cambia nada.'))),
       cajaFecha, cajaPapel,
       input, h('label.boton.ancho', { htmlFor: 'archivo' }, icono('entrada'), nombre), pegado,
       h('p.nota', null, t('Excel (.xlsx), CSV o texto, hasta 5.000 filas.'), ' ', ejemplo)),

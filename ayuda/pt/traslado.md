@@ -4,7 +4,7 @@
 id: traslado-registrar
 pantalla: traslado
 quien: ADMIN, BODEGA
-preguntas: Como passo mercadoria de um depósito para outro? | Quero levar produtos para a outra loja | Como separo o que quebrou? | Transferência não aparece para mim | Como mando estoque para outra filial?
+preguntas: Como faço uma transferência? | Como passo mercadoria de um depósito para outro? | Quero levar produtos para a outra loja | Como separo o que quebrou? | Transferência não aparece para mim | Como mando estoque para outra filial?
 
 Serve para mover produtos entre os seus depósitos com um só registro. Saem de um e entram no outro ao mesmo tempo.
 

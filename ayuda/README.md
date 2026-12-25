@@ -1,6 +1,6 @@
 # Ajuda do usuário
 
-Os textos que explicam o app a quem o usa. Um programa também os lê: o chat de ajuda, que vem depois, responde só com o que está aqui.
+Os textos que explicam o app a quem o usa. O consultor do app também os lê: a tela *Consultor* responde com o que está aqui.
 
 Uma pasta por idioma: `es`, `pt` e `en`. As três têm os mesmos arquivos e os mesmos temas. O espanhol é o original.
 
@@ -31,8 +31,8 @@ Sirve para sumar al stock lo que recibiste.
 | `id` | Nome fixo do tema, igual nos três idiomas. Não muda depois de publicado |
 | `pantalla` | Endereço da tela que resolve, sem `#/`. O chat abre a tela por aqui |
 | `quien` | Papéis que podem fazer: `ADMIN`, `BODEGA`, `CONSULTA` |
-| `informe` | Só se a resposta é um número: o informe que o traz, como `reponer`. O número vem sempre do banco, nunca do texto |
-| `preguntas` | Como as pessoas perguntam, separado por `\|`. No mínimo três |
+| `informe` | Só se a resposta é um número: o informe que o traz, como `reponer`, e o que vai fixo, como `pendientes?tipo=SALIDA`. O número vem sempre do banco, nunca do texto |
+| `preguntas` | Como as pessoas perguntam, separado por `\|`. No mínimo três. É por aqui que o consultor acha o tema: uma frase não pode estar em dois |
 
 Depois da linha em branco vem a resposta: para que serve, passos numerados e, em lista, o que fazer se algo falha.
 

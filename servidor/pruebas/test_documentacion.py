@@ -6,27 +6,13 @@ from django.apps import apps
 from django.conf import settings
 from django.test import SimpleTestCase
 
+from ..consultor.respuestas import DE_INFORME
+from ..consultor.temas import temas
 from ..informes.listos import LISTOS
 from ..models import Usuario
 from .test_estructura import ORDEN
 
 RAIZ = settings.RAIZ
-AYUDA = RAIZ / "ayuda"
-CAMPOS = ("id", "pantalla", "quien", "informe", "preguntas")
-
-
-def temas(idioma):
-    """{id: tema}, na ordem dos arquivos. É a leitura que o chat de ajuda vai fazer."""
-    r = {}
-    for f in sorted((AYUDA / idioma).glob("*.md")):
-        for trozo in re.split(r"^## ", f.read_text(encoding="utf-8"), flags=re.M)[1:]:
-            cabeza, _, texto = trozo.partition("\n\n")
-            titulo, *lineas = cabeza.splitlines()
-            tema = {"archivo": f.name, "titulo": titulo, "texto": texto.strip(), **dict(x.split(": ", 1) for x in lineas)}
-            tema["preguntas"] = [x.strip() for x in tema["preguntas"].split("|")]
-            assert tema["id"] not in r, f"{f}: tema repetido, {tema['id']}"
-            r[tema["id"]] = tema
-    return r
 
 
 def textos(idioma):
@@ -56,7 +42,8 @@ class Ayuda(SimpleTestCase):
                     self.assertRegex(x["id"], r"^[a-z0-9-]+$")
                     self.assertTrue(pantalla.fullmatch(x["pantalla"].replace("inicio", "")), x["pantalla"])
                     self.assertLessEqual(set(x["quien"].split(", ")), {r for r, _ in Usuario.ROLES})
-                    self.assertIn(x.get("informe", "reponer"), LISTOS)
+                    self.assertIn(x.get("informe", "valor"), DE_INFORME)
+                    self.assertIn(x.get("informe", "valor").split("?")[0], LISTOS)
                     self.assertGreaterEqual(len(x["preguntas"]), 3)
                     self.assertTrue(x["texto"])
 

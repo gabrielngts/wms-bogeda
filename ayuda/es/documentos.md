@@ -39,7 +39,7 @@ Sirve para deshacer un documento mal registrado. Un documento cerrado no se edit
 id: documentos-pendientes
 pantalla: documentos
 quien: ADMIN, BODEGA
-preguntas: ¿Qué me falta entregar? | ¿Qué compras no han llegado? | ¿Cómo cancelo un pedido? | ¿Cómo cambio un pedido que ya guardé? | El cliente se arrepintió de su pedido
+preguntas: ¿Dónde veo lo pendiente? | ¿Cómo cancelo un pedido? | ¿Cómo cambio un pedido que ya guardé? | El cliente se arrepintió de su pedido
 
 Sirve para ver los pedidos por entregar y las compras por llegar, y para cambiar los que ya no van.
 
@@ -50,7 +50,7 @@ Sirve para ver los pedidos por entregar y las compras por llegar, y para cambiar
 5. Para corregir la lista, toca **Cambiar el pedido** o **Cambiar la compra**. Se anula, y la lista vuelve para que la corrijas y la guardes otra vez.
 6. Si ya no va, toca **Anular**. El stock no cambia, y lo reservado queda libre.
 
-- Si no ves **Pendientes**, el administrador activa **Usar pedidos y compras por llegar** en **Empresa y opciones**.
+- Si no ves **Pendientes**, pide al soporte que active **Usar pedidos y compras por llegar**.
 - Si no ves los botones para cambiar o anular, pídeselo a quien creó el documento o al administrador. También hace falta señal.
 - Si dice «Primero termina la salida que tienes a medias.», registra o borra esa lista en **Salida** y prueba de nuevo.
 

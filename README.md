@@ -1,4 +1,4 @@
-# Bodega 1.8
+# Bodega 2.0
 
 Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django), banco PostgreSQL, uma tela web só para celular e PC. Em espanhol, português e inglês.
 
@@ -18,19 +18,24 @@ Controle de estoque para pequenos negócios do Chile. Servidor em Python (Django
 - Traslado entre bodegas, num documento só.
 - Lote e vencimento por produto. A salida escolhe sozinha o que vence primeiro.
 - Rodapé com versão, instalação e sessão. Quem dá suporte acha o cliente pelo código, sem pedir senha.
-- Espanhol, português ou inglês. Escolhe-se antes de entrar, no menu da pessoa ou em *Más*. O aparelho lembra e a conta também. Números e moeda seguem sempre o formato do Chile.
+- Espanhol, português ou inglês. Escolhe-se dentro do app, no menu da pessoa ou em *Más*. Números e moeda seguem sempre o formato do Chile.
 - Claro ou escuro, como o aparelho ou à escolha da pessoa.
-- Informes: 14 prontos, como Reponer, Vencimientos, Valor del stock, ABC, Ventas por período e Merma. Cada um com filtros, busca, ordem por coluna e totais. O endereço da tela já leva os filtros: copie e mande.
+- Seguir de onde parou: idioma, cores, bodega, filtros e o último que abriu ficam na conta e aparecem em outro aparelho.
+- Informes: 15 prontos, como Reponer, Vencimientos, Valor del stock, ABC, Ventas por período e Merma. Cada um com filtros, busca, ordem por coluna e totais. O endereço da tela já leva os filtros: copie e mande.
 - Informes próprios: parte-se de um pronto, trocam-se colunas, ordem e filtros, e salva-se com nome. Também junta linhas iguais, como venda por categoria.
 - Exportar para Excel, CSV, texto ou PDF: qualquer informe e as listas de productos e documentos. Até 20.000 linhas por arquivo.
+- Consultor: pergunta-se como se fala, «¿cuánto queda de aceite?» ou «¿cuánto vendí ayer?», nos três idiomas. Responde com os dados de agora ou com o passo a passo. Não inventa: se não sabe, diz.
+- Repor: do informe *Reponer* sai uma compra por fornecedor, que também vai por WhatsApp.
+- Etiquetas com código de barras, em rolo ou em folha carta, inclusive de tudo o que uma entrada trouxe.
 - Importar de Excel, CSV, texto ou de uma tabela colada: produtos com stock inicial, fornecedores e clientes, compras e vendas do dia. Até 5.000 linhas por vez. O app reconhece os títulos em espanhol, português e inglês, e lembra as colunas que a pessoa escolheu.
+- Comparar uma planilha com o stock, sem mudar nada: o que confere, o que não, e o que só está de um lado.
 - Integrar com outro sistema: enlace vivo de um informe para Excel, Google Sheets ou Power BI, e uma API com chaves. Veja [Integrar](#integrar-com-outro-sistema).
 
 ## O que ainda não existe
 
-Consultor e etiquetas são da etapa 4. Boleta ou factura eletrônica do SII, `.xls` antigo e envio agendado por e-mail não existem. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use `bodega senha CORREO` no servidor, ou o comando `changepassword`, mais abaixo.
+Boleta ou factura eletrônica do SII, `.xls` antigo e envio agendado por e-mail não existem. Recuperar senha por e-mail também não existe: o administrador troca a senha dos outros em *Más > Usuarios*. Para a dele, use `bodega senha CORREO` no servidor, ou o comando `changepassword`, mais abaixo.
 
-Pedidos, compras por llegar, lotes e várias bodegas se ligam em *Más > Opciones*. Desligados, não aparecem na tela.
+Várias bodegas se criam em *Más > Bodegas*. Pedidos, compras por llegar e lotes quem liga é o suporte (veja [Parâmetros](#parâmetros-só-o-suporte-muda)). Desligados, não aparecem na tela.
 
 **Precisa de sinal:** ajuste, anulação, devolução de cliente, criar produto, fechar o conteo e importar.
 
@@ -92,6 +97,26 @@ Precisa do app na internet, com HTTPS (veja mais abaixo). Abra o endereço no ce
 
 Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está guardado nele.
 
+## Parâmetros: só o suporte muda
+
+O cliente vê as opções em *Más > Empresa y opciones*, mas não muda. Elas são um texto, como um `.ini`, que se copia de um cliente e se cola em outro:
+
+```
+[ventas]
+iva = 19
+vende_sin_stock = no
+
+[funciones]
+usa_pedidos = si
+```
+
+1. Peça ao cliente o código de *Instalación*, que está no rodapé do app.
+2. Rode `python manage.py soporte CODIGO`, ou `bodega soporte CODIGO` no servidor. Ele mostra a chave do dia.
+3. No app, como administrador, clique na versão do rodapé e escreva a chave. No celular, toque na versão no fim de *Más*.
+4. Cole ou edite o texto. O app mostra o que muda antes de guardar.
+
+A chave vale só hoje e só nesse cliente. A tela fecha sozinha em 30 minutos. Um erro diz em que linha está e não guarda nada.
+
 ## Comandos
 
 | Comando | Faz |
@@ -99,8 +124,9 @@ Crie um PIN em *Más*. Sem PIN, quem pegar o aparelho sem sinal vê o que está 
 | `python manage.py test` | Roda os testes |
 | `python manage.py auditoria` | Confere que o saldo é a soma dos movimentos. Agende para toda noite |
 | `python manage.py demo` | Cria a empresa de exemplo |
+| `python manage.py llenar CORREO` | Enche a empresa desse administrador para testar: bodegas, pessoas, produtos e documentos de todo tipo. Só com `DESARROLLO=1` |
 | `python manage.py changepassword CORREO` | Troca a senha de um usuário |
-| `python manage.py soporte CODIGO` | Mostra de quem é o código do rodapé: empresa, pessoa, hora e versão |
+| `python manage.py soporte CODIGO` | Mostra de quem é o código do rodapé: empresa, pessoa, hora e versão. Com o da instalação, mostra também a chave dos parâmetros |
 | `python manage.py clearsessions` | Limpa sessões vencidas |
 
 ## Atualizar de uma etapa anterior
@@ -145,7 +171,7 @@ Um comando num servidor Ubuntu vazio. Passo a passo em [HOSPEDAGEM.md](HOSPEDAGE
 | Para | Onde |
 |---|---|
 | Programar | [arquitetura](docs/dev/arquitetura.md), [banco](docs/dev/banco.md), [regras](docs/dev/regras.md), [API](docs/dev/api.md), [como fazer](docs/dev/como-fazer.md), [testes](docs/dev/testes.md), [provas no navegador](pruebas/navegador/README.md) |
-| Usar | [ayuda/](ayuda/README.md), em espanhol, português e inglês. O chat de ajuda, que vem depois, lê estes arquivos |
+| Usar | [ayuda/](ayuda/README.md), em espanhol, português e inglês. O consultor do app responde com estes arquivos |
 | Instalar | [HOSPEDAGEM.md](HOSPEDAGEM.md) |
 
 Um teste confere os dois lados. Se um botão, uma tela, uma tabela ou uma área muda, ele diz qual texto ficou velho.
@@ -155,7 +181,7 @@ Um teste confere os dois lados. Se um botão, uma tela, uma tabela ou uma área 
 É um programa só, dividido em áreas. Cada área usa apenas as que vêm antes dela, e um teste confere isso.
 
 ```
-servidor/   nucleo, stock, conteo, catalogo, importar, informes, cuentas, aparato, integrar
+servidor/   nucleo, stock, conteo, catalogo, importar, informes, consultor, cuentas, aparato, integrar
 web/        base, local, lector, marco, pantallas
 ayuda/      a ajuda de quem usa
 docs/dev/   a documentação de quem programa
@@ -163,4 +189,4 @@ pruebas/    os roteiros que abrem o app num navegador
 bodega.sh, instalar.sh, compose.yml, Dockerfile, Caddyfile   o servidor de produção
 ```
 
-Atalhos no PC: `/` busca, `F2` entrada, `F4` salida, `F6` traslado, `F8` contar, `F9` deixa pendente, `F10` registra, `Esc` cancela.
+Atalhos no PC: `/` busca, `Alt+1` entrada, `Alt+2` salida, `Alt+3` traslado, `Alt+4` contar, `Alt+Enter` deixa pendente, `Ctrl+Enter` registra, `Esc` cancela. `F2`, `F4`, `F6`, `F8`, `F9` e `F10` fazem o mesmo. O app mostra a lista no menu da pessoa.

@@ -57,6 +57,25 @@ Use it so the scanner recognizes the single item, the box and any other code of 
 - If it says «The code 7800001000019 already belongs to Oil.», remove it from that product first.
 - If it says «Check how many units each code holds.», type a number greater than zero.
 
+## Print barcode labels
+id: productos-etiquetas
+pantalla: mas/etiquetas
+quien: ADMIN, BODEGA
+preguntas: How do I print labels? | How do I make a barcode for a product that has none? | Which label printer works? | Can I put the price on the label? | How do I label everything that arrived?
+
+Use it to stick on each product a label your scanner can read, with the name and the price.
+
+1. Open **Labels**. On the phone, it is inside **More**.
+2. Scan or search for each product. With the minus and plus buttons you say how many you want.
+3. In **Size**, choose the roll of your printer or the **Letter sheet with 30 labels, 67 × 25 mm**.
+4. Check **With the price** if you want it on the label.
+5. Look at **How they look** and tap **Print**.
+6. In the window that opens, choose the printer, 100% scale and no margins.
+
+- If the product has no barcode, the label uses its SKU. Your scanner reads it just the same.
+- To label what arrived, open that receipt in **Documents** and tap **Print labels**.
+- If it says «The code does not fit or has letters a scanner cannot read. It prints without bars.», choose a larger size or set a shorter code.
+
 ## Set the minimum, the maximum and the location
 id: productos-minimo
 pantalla: productos
@@ -108,7 +127,7 @@ Use it to leave in the app the quantity that is really there, with the reason.
 5. Under **Why?**, tick the reason.
 6. Tap **Set to …**.
 
-- If you do not see the option, your user cannot adjust. The administrator allows it with **Warehouse users can adjust**, in **Company and options**.
+- If you do not see the option, your user cannot adjust. The option **Warehouse users can adjust** allows it, and support turns it on.
 - If it says «Stock of Oil changed from 10 to 8 while you were adjusting. Check it and confirm again.», someone has just recorded something. Check the quantity and confirm.
 - To correct many products, do a stock count in **Count**.
 - You cannot adjust without signal. Wait until it is back.
@@ -137,7 +156,7 @@ preguntas: How do I control the expiry date? | How do I get a warning about what
 
 Use it to note the date of each batch. When you sell, the app takes first what expires first.
 
-1. The administrator turns on **Use batches and expiry** in **Company and options**.
+1. Ask support to turn on **Use batches and expiry**. You do this only once.
 2. Open **Products**, tap the product and tap **Edit**.
 3. Tick **Has an expiry date** and tap **Save**.
 4. When you record goods in, type the **Batch No.** or the date in **Expires**. One is enough, but without a date there is no warning.

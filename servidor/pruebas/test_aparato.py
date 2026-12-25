@@ -122,7 +122,7 @@ class Version(Base, TestCase):
 
     def test_sin_entrar_solo_la_version(self):
         s = self.c.get("/api/yo").json()["sistema"]
-        self.assertEqual(set(s), {"version", "hash", "fecha"})
+        self.assertEqual(set(s), {"version", "hash", "fecha", "soporte"})
         self.assertRegex(s["hash"], r"^[0-9a-f]{7}$")
         self.assertRegex(s["fecha"], r"^\d{4}-\d\d-\d\d$")
 

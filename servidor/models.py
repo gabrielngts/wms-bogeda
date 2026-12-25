@@ -58,6 +58,8 @@ class Usuario(AbstractBaseUser):
     activo = models.BooleanField(default=True)
     # O da última tela que usou. Vazio: ainda não entrou desde que há idiomas.
     idioma = models.CharField(max_length=2, blank=True, default="")
+    # O que a tela lembra para seguir em outro aparelho: bodega, cores e o que se abriu por último.
+    recuerdo = models.JSONField(blank=True, default=dict)
     last_login = models.DateTimeField(null=True, blank=True, db_column="ultimo_ingreso")
 
     objects = Usuarios()

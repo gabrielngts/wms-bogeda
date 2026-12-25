@@ -3,9 +3,8 @@
 
 export const IDIOMAS = { es: 'Español', pt: 'Português', en: 'English' };
 
-/** O que se escolheu neste aparelho ou, na primeira vez, o do navegador. */
-export const elegido = localStorage.getItem('idioma');
-export const idioma = [elegido, ...navigator.languages.map((x) => x.slice(0, 2))].find((x) => IDIOMAS[x]) || 'es';
+/** O da última conta que entrou neste aparelho ou, na primeira vez, o do navegador. */
+export const idioma = [localStorage.getItem('idioma'), ...navigator.languages.map((x) => x.slice(0, 2))].find((x) => IDIOMAS[x]) || 'es';
 
 /** Só para nomes de meses. Os números seguem sempre a regra do Chile: base/formato.js. */
 export const region = { es: 'es-CL', pt: 'pt-BR', en: 'en-GB' }[idioma];

@@ -8,6 +8,8 @@ from pathlib import Path
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 
+from ..consultor.respuestas import DE_INFORME
+from ..cuentas.parametros import PARAMETROS
 from ..informes import consulta, fuentes, listos
 from ..models import Bodega, Usuario
 from .base import Base
@@ -65,8 +67,10 @@ def del_servidor():
     return {x for x in r if re.search(r"[ áéíóúñÁÉÍÓÚÑ]|^[A-Z][a-z]|^(nombre|producto)$", x)}
 
 
-def de_los_informes():
-    """Nomes de colunas, filtros e relatórios: estão em listas de dados, não em chamadas."""
+def de_los_datos():
+    """Nomes de colunas, filtros, relatórios e parâmetros, e o que o consultor diz: estão em listas de dados, não em chamadas."""
+    yield from (x for hay, nada, _ in DE_INFORME.values() for x in (hay, nada))
+    yield from (ayuda for grupo in PARAMETROS.values() for _, ayuda in grupo.values())
     for f in fuentes.FUENTES.values():
         yield from (c.nombre for c in f.columnas.values())
         for x in f.filtros.values():
@@ -92,7 +96,7 @@ class Traducciones(SimpleTestCase):
 
     def test_el_servidor(self):
         codigo = "\n".join(f.read_text(encoding="utf-8") for f in SERVIDOR.rglob("*.py") if "pruebas" not in f.parts)
-        self._revisa(SERVIDOR / "idiomas", del_servidor() | set(de_los_informes()), codigo)
+        self._revisa(SERVIDOR / "idiomas", del_servidor() | set(de_los_datos()), codigo)
 
 
 class Respuestas(Base, TestCase):

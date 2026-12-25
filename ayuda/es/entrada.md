@@ -36,7 +36,7 @@ Sirve para recordar lo que compraste y viene en camino. No suma al stock hasta q
 5. En **¿Cuándo llega?**, pon la fecha. Si no la sabes, déjala vacía.
 6. Toca **Guardar**. La compra queda en **Inicio** y en **Documentos**.
 
-- Si no aparece **Dejar por llegar**, el administrador lo activa en **Empresa y opciones**, con **Usar pedidos y compras por llegar**.
+- Si no aparece **Dejar por llegar**, pide al soporte que active **Usar pedidos y compras por llegar**.
 - Si te equivocaste, abre la compra y toca **Cambiar la compra** o **Anular**. Solo puede quien la creó o el administrador.
 - El lote y el vencimiento se escriben al recibirla.
 

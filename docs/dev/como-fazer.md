@@ -38,6 +38,16 @@ Uma área nova também precisa entrar em `AREAS` (`servidor/rutas.py`), em `ORDE
 4. Se um informe a mostra, siga «Fonte, coluna ou filtro novo».
 5. Se a planilha a traz, acrescente o campo a `CAMPOS` do tipo, em `servidor/importar/`.
 
+## Parâmetro novo
+
+1. Crie a coluna em `Empresa` (receita «Coluna nova numa tabela»).
+2. Em `PARAMETROS`, em `servidor/cuentas/parametros.py`, acrescente uma linha: como se lê o valor e o que ele faz, em espanhol.
+3. Traduza a explicação em `servidor/idiomas/`.
+4. Se desligar esconde uma tela, recuse em `_se_puede` enquanto houver algo pendente nela.
+5. Se o cliente precisa ver o valor, acrescente-o a `web/pantallas/mas/empresa.js` e ao tema `administrar-opciones` da ajuda.
+
+A tela do suporte e o texto que se copia saem sozinhos.
+
 ## Informe pronto novo
 
 1. Acrescente uma entrada a `LISTOS`, em `servidor/informes/listos.py`. Ela só cita colunas e filtros que já existem na fonte.
@@ -103,6 +113,18 @@ O formato está em `ayuda/README.md`.
 4. Rode `servidor.pruebas.test_documentacion`.
 
 Se você muda o nome de um botão, esse teste diz quais temas ficaram velhos.
+
+## Ensinar o consultor
+
+| Quando | Faça |
+|---|---|
+| Não entende uma pergunta de como se faz algo, ou de um informe | Acrescente a frase a `preguntas` do tema, em `ayuda/`, no idioma dela. Basta isso |
+| Não conhece uma palavra sobre um produto, como «bodeguear» | Acrescente-a à linha certa de `VOZ`, em `servidor/consultor/palabras.py` |
+| Uma palavra comum atrapalha a busca do produto | Acrescente-a a `VACIAS` ou `GENERICAS`, no mesmo arquivo |
+| Um informe pronto deve responder perguntas | Escreva o tema com a linha `informe` e uma entrada em `DE_INFORME`, em `servidor/consultor/respuestas.py` |
+| Um dado novo de um produto | Uma linha em `VOZ`, outra em `REGLAS` e uma função em `_RESPUESTAS` |
+
+`test_cada_pregunta_de_la_ayuda_encuentra_su_tema` recusa duas frases iguais em temas diferentes.
 
 ## Idioma novo
 

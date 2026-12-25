@@ -1,4 +1,4 @@
-"""Qual código roda aqui, e os códigos curtos que o suporte pede. Nenhum deles dá acesso a nada."""
+"""Qual código roda aqui, e os códigos curtos que o suporte pede. Só a chave do suporte abre algo."""
 import base64
 import hashlib
 import hmac
@@ -8,8 +8,9 @@ from datetime import date
 from functools import cache
 
 from django.conf import settings
+from django.utils import timezone
 
-VERSION = "1.8"
+VERSION = "2.0"
 
 
 @cache
@@ -39,6 +40,15 @@ def _del_contenido():
 
 def instalacion(empresa_id):
     """K7Q2-9F4M: sempre o mesmo para esta empresa neste servidor."""
-    marca = hmac.new(settings.SECRET_KEY.encode(), f"instalacion:{empresa_id}".encode(), hashlib.sha256).digest()
-    t = base64.b32encode(marca).decode()[:8]
-    return f"{t[:4]}-{t[4:]}"
+    return _codigo(f"instalacion:{empresa_id}")
+
+
+def clave_de_soporte(empresa_id):
+    """Abre a tela de parâmetros desta empresa, só hoje. A de um cliente não serve para outro, nem amanhã."""
+    return _codigo(f"soporte:{empresa_id}:{timezone.localdate()}", 12)
+
+
+def _codigo(de, letras=8):
+    marca = hmac.new(settings.SECRET_KEY.encode(), de.encode(), hashlib.sha256).digest()
+    x = base64.b32encode(marca).decode()[:letras]
+    return "-".join(x[i:i + 4] for i in range(0, letras, 4))

@@ -82,6 +82,24 @@ Serve para descontar do estoque o que você vendeu com outro sistema, como o cai
 - Se diz «3 produtos ficam abaixo de zero. A importação segue e fica a revisar.», falta registrar uma compra ou contar esses produtos.
 - Se avisa que um produto foi contado nesse dia ou depois, tire do arquivo o que você vendeu antes da contagem.
 
+## Comparar uma planilha com o estoque
+id: importar-comparar
+pantalla: mas/importar
+quien: ADMIN
+preguntas: Como comparo o meu Excel com o app? | A minha planilha confere com o estoque? | Que produtos não conferem com o meu inventário? | Como confiro sem mudar nada? | Tenho outro sistema e quero ver as diferenças
+
+Serve para saber o que confere e o que não entre a sua planilha e o app. Só olha: não muda nada.
+
+1. Escolha em cima o depósito que quer comparar.
+2. Abra **Importar** e marque **Só comparar**.
+3. Toque em **Escolher arquivo**. A planilha precisa de **Código ou SKU** e **Quantidade**.
+4. Olhe quantos há em **Conferem**, **Não conferem**, **Só na planilha** e **Só no app**.
+5. Para guardar a lista completa, toque em **Baixar em Excel**.
+
+- A diferença é o que há no app menos o que diz a planilha.
+- **Só na planilha** são códigos que o app não conhece. Veja se estão mal escritos ou se falta criar o produto.
+- Para corrigir o estoque, conte esses produtos em **Contar**.
+
 ## Colar uma tabela e conferir as colunas
 id: importar-columnas
 pantalla: mas/importar

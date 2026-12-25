@@ -48,13 +48,15 @@ preguntas: Há atalhos de teclado? | Como trabalho mais rápido no computador? |
 
 Servem para trabalhar no computador sem o mouse.
 
-1. Aperte `F2` para **Entrada**, `F4` para **Saída**, `F6` para **Transferência** e `F8` para **Contar**.
+1. Aperte `Alt+1` para **Entrada**, `Alt+2` para **Saída**, `Alt+3` para **Transferência** e `Alt+4` para **Contar**.
 2. Aperte `/` para ir ao campo de busca.
 3. Escolha um resultado com as setas e aperte `Enter`.
-4. Aperte `F10` para registrar, entregar um pedido ou fechar uma entrada.
-5. Aperte `F9` para deixar pendente um pedido ou uma compra.
+4. Aperte `Ctrl+Enter` para registrar, entregar um pedido ou fechar uma entrada.
+5. Aperte `Alt+Enter` para deixar pendente um pedido ou uma compra.
 6. Aperte `Esc` para cancelar. Se há produtos na lista, o app pergunta antes de apagá-la.
 
 - Se uma tecla não responde, feche primeiro a pergunta que está aberta na tela.
-- Em um notebook, tente com `Fn` e a tecla ao mesmo tempo.
+- Também servem `F2`, `F4`, `F6` e `F8` para as telas, `F10` para registrar e `F9` para deixar pendente.
+- Em um notebook, as teclas `F` costumam mudar o volume ou o brilho. Use as outras, ou aperte `Fn` ao mesmo tempo.
+- A lista está sempre em **Atalhos de teclado**, ao tocar no seu nome no alto à direita.
 - `/` não vai para a busca se você está escrevendo em outro campo.

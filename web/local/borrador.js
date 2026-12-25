@@ -6,6 +6,10 @@ import { uuid } from '../base/servidor.js';
 const llave = (cual) => `borrador-${estado.usuario.id}-${cual}`;
 export const nuevo = (motivo) => ({ uid: uuid(), motivo, contacto: '', externo: '', nota: '', de: '', a: '', lineas: [] });
 
+/** Uma linha do rascunho. O custo fica vazio: `actual` é o último, para quem não o escreve. */
+export const lineaDe = ({ id, nombre, sku, unidad, ubicacion, controla_lote, disponible, costo, precio }, cantidad) =>
+  ({ id, nombre, sku, unidad, ubicacion, controla_lote, disponible, cantidad, costo: null, actual: costo, precio });
+
 export function leerBorrador(cual) {
   try {
     const b = JSON.parse(localStorage.getItem(llave(cual)));

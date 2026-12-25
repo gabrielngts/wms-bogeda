@@ -39,7 +39,7 @@ async function buscarEnLaHoja(p, q) {
 async function lista(p, marca) {
   await p.ir('informes');
   const cuantos = () => p.locator(TARJETAS).count();
-  ok(`${marca} lista os 14`, await cuantos() === 14, await cuantos());
+  ok(`${marca} lista os 15`, await cuantos() === 15, await cuantos());
   await p.fill('.informes input[type=search]', 'merma');
   await p.espera(100);
   ok(`${marca} busca acha 1`, await cuantos() === 1, await cuantos());

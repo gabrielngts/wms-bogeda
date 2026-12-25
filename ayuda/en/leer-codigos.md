@@ -48,13 +48,15 @@ preguntas: Are there keyboard shortcuts? | How do I work faster on the computer?
 
 Use these to work on the computer without the mouse.
 
-1. Press `F2` for **Goods in**, `F4` for **Goods out**, `F6` for **Transfer** and `F8` for **Count**.
+1. Press `Alt+1` for **Goods in**, `Alt+2` for **Goods out**, `Alt+3` for **Transfer** and `Alt+4` for **Count**.
 2. Press `/` to go to the search field.
 3. Choose a result with the arrow keys and press `Enter`.
-4. Press `F10` to record, deliver an order or close a receipt.
-5. Press `F9` to leave an order or a purchase pending.
+4. Press `Ctrl+Enter` to record, deliver an order or close a receipt.
+5. Press `Alt+Enter` to leave an order or a purchase pending.
 6. Press `Esc` to cancel. If there are products in the list, the app asks before deleting it.
 
 - If a key does not respond, first close the question that is open on the screen.
-- On a laptop, try `Fn` and the key at the same time.
+- You can also use `F2`, `F4`, `F6` and `F8` for the screens, `F10` to record and `F9` to leave pending.
+- On a laptop, the `F` keys often change the volume or the brightness. Use the others, or press `Fn` at the same time.
+- The list is always in **Keyboard shortcuts**, when you tap your name at the top right.
 - `/` does not jump to the search if you are typing in another field.

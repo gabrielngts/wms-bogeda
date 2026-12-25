@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY manage.py .
 COPY servidor servidor
 COPY web web
+COPY ayuda ayuda
 RUN useradd --no-create-home --uid 1000 bodega
 USER bodega
 EXPOSE 8000

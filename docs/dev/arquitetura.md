@@ -13,9 +13,10 @@ Cada área é uma pasta em `servidor/`. A ordem abaixo é a lista `ORDEN` de `se
 | `stock` | Documentos, saldo, custo, lote, anulação, devolução | `stock/motor.py`, `stock/libro.py` |
 | `conteo` | Contagem de bodega e ajuste da diferença | `conteo/reglas.py` |
 | `catalogo` | Produtos, códigos, contatos | `catalogo/productos.py` |
-| `importar` | Planilha para dentro: produtos, contatos, compras, vendas | `importar/tipos.py` |
+| `importar` | Planilha para dentro: produtos, contatos, compras, vendas. `comparar.py` só confere | `importar/tipos.py` |
 | `informes` | Relatórios declarados em dados e montados em SQL | `informes/fuentes.py`, `informes/consulta.py` |
-| `cuentas` | Sessão, usuários, bodegas, configuração da empresa | `cuentas/sesion.py` |
+| `consultor` | Responde perguntas escritas: dados de `catalogo` e `informes`, passos de `ayuda/` | `consultor/respuestas.py`, `consultor/palabras.py` |
+| `cuentas` | Sessão, usuários, bodegas, dados da empresa e parâmetros do suporte | `cuentas/sesion.py`, `cuentas/parametros.py` |
 | `aparato` | O que o celular precisa ao abrir e ao sincronizar | `aparato/api.py` |
 | `integrar` | Chaves e API externa | `integrar/llaves.py`, `integrar/v1.py` |
 
@@ -25,7 +26,7 @@ Os nomes de arquivo se repetem entre as áreas:
 - `consultas.py` só lê.
 - Os outros arquivos trazem as regras.
 
-Fora das áreas ficam `servidor/models.py` (todas as tabelas), `servidor/rutas.py` (junta os endereços), `servidor/config.py` (lê o `.env`) e `servidor/management/commands/` (`auditoria`, `demo`, `soporte`).
+Fora das áreas ficam `servidor/models.py` (todas as tabelas), `servidor/rutas.py` (junta os endereços), `servidor/config.py` (lê o `.env`) e `servidor/management/commands/` (`auditoria`, `demo`, `llenar`, `soporte`).
 
 ### Por que uma área só usa as anteriores
 
@@ -39,11 +40,11 @@ A web segue a mesma regra. A ordem é `ORDEN_WEB`, no mesmo teste.
 
 | Pasta | O que faz |
 |---|---|
-| `web/base/` | Criar elementos (`h`), avisos, formatos, formulários, idioma, chamada ao servidor (`api`) |
+| `web/base/` | Criar elementos (`h`), avisos, formatos, formulários, idioma, código de barras em SVG, chamada ao servidor (`api`) |
 | `web/local/` | O que fica no aparelho: IndexedDB, rascunhos, catálogo em memória, fila, contagem, PIN |
 | `web/lector/` | Leitor de código, câmera e campo de quantidade |
-| `web/marco/` | O que envolve as telas: entrada, menu, navegação, teclas, sincronização periódica, versão |
-| `web/pantallas/` | As telas, uma pasta por seção: `stock`, `conteo`, `productos`, `informes`, `mas` |
+| `web/marco/` | O que envolve as telas: entrada, menu, navegação, teclas, sincronização periódica, versão, o que a conta lembra (`recuerdo.js`) |
+| `web/pantallas/` | As telas, uma pasta por seção: `stock`, `conteo`, `productos`, `informes`, `mas`. `inicio.js` e `consultor.js` ficam soltos |
 
 - `web/app.js` liga cada endereço `#/…` à sua tela e diz quem pode abri-la.
 - `web/sw.js` guarda os arquivos do app no aparelho. Ele nunca guarda respostas de `/api/`.
@@ -94,6 +95,23 @@ A contagem tem seu próprio caminho: `web/local/conteos.js` guarda o que foi con
 
 `sincronizar` (`aparato/api.py`) manda tudo quando a versão do aparelho é 0 ou é maior que a do servidor. O segundo caso acontece quando se restaura um backup.
 
+## O caminho de uma pergunta ao consultor
+
+Não há inteligência artificial nem serviço de fora. O número vem sempre do banco e o passo a passo vem sempre de `ayuda/`.
+
+1. `web/pantallas/consultor.js` pede `GET /api/consultor?q=…`, com a pergunta e o produto de antes.
+2. `periodo_de` (`consultor/palabras.py`) tira o tempo: «ayer», «este mes», «en marzo».
+3. `entender` reduz cada palavra à raiz, tira as que não dizem nada e corrige erros de digitação. Entende os três idiomas de uma vez.
+4. `temas.parecidos` compara com cada linha `preguntas` da ajuda, e `intencion` procura o que se quer saber de um produto.
+5. `_Productos.buscar` procura o que sobrou nos nomes, SKU e códigos da empresa.
+6. `responder` decide: um produto, um informe com o seu link, os passos de um tema, uma lista para escolher, ou «não entendi».
+
+| Garantia | Como |
+|---|---|
+| Não inventa | Um nome que não existe responde «não encontrei». Um parecido só entra numa lista para a pessoa escolher |
+| Respeita papéis e opções | Usa `ficha`, `se_ve` e o `quien` do tema. O papel e a empresa são os da sessão |
+| Não muda nada | Só há `GET`, e nenhuma função da área escreve |
+
 ## Segurança
 
 | Tema | Como funciona | Onde |
@@ -108,6 +126,7 @@ A contagem tem seu próprio caminho: `web/local/conteos.js` guarda o que foi con
 | CSP | Só arquivos do próprio domínio. A câmera só abre no próprio site | `nucleo/web.py` |
 | Freio de tentativas | Em 15 minutos: 5 falhas por correio e lugar, 50 por lugar, 100 por correio | `_topes` em `cuentas/sesion.py`, `nucleo/freno.py` |
 | Chaves de API | Aparecem uma vez. O banco guarda só o SHA-256. Só valem em `/api/v1/` | `integrar/llaves.py` |
+| Parâmetros | O administrador do cliente não muda opções. A tela pede uma chave que vale um dia e uma empresa: HMAC da `CLAVE_SECRETA`. Cinco erros travam 15 minutos | `cuentas/parametros.py`, `clave_de_soporte` em `nucleo/version.py` |
 | Alta de empresa | Aberta, com código ou fechada, conforme o `.env` | `crear_cuenta` em `cuentas/sesion.py` |
 
 Regras que o código novo deve seguir:

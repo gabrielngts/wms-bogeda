@@ -4,7 +4,7 @@
 id: traslado-registrar
 pantalla: traslado
 quien: ADMIN, BODEGA
-preguntas: How do I move merchandise from one warehouse to another? | I want to take products to the other shop | How do I set aside what broke? | I don't see Transfer | How do I send stock to another branch?
+preguntas: How do I make a transfer? | How do I move merchandise from one warehouse to another? | I want to take products to the other shop | How do I set aside what broke? | I don't see Transfer | How do I send stock to another branch?
 
 Use this to move products between your warehouses with a single record. They leave one and enter the other at the same time.
 

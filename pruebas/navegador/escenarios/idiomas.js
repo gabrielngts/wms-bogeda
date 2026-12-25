@@ -8,11 +8,11 @@ const DICE = {
   },
   pt: {
     inicio: 'Início', venta: /registrada/, guardada: /salv[ao]|guardad[ao]/i, conteo: /Revisão|Diferenças/,
-    lengua: 'Português', claveMala: /incorret/i,
+    claveMala: /incorret/i,
   },
   en: {
     inicio: 'Home', venta: /recorded/, guardada: /saved/i, conteo: /Review|Differences/,
-    lengua: 'English', claveMala: /wrong|incorrect/i,
+    claveMala: /wrong|incorrect/i,
   },
 };
 const lenguaDe = (p) => p.evaluate(() => document.documentElement.lang);
@@ -73,22 +73,27 @@ async function trabajarEn(lengua) {
   await p.fin();
 }
 
-async function elegirEnLaPuerta() {
+async function elegirDentroDelApp() {
   const p = await abrirPuerta({ lengua: '', locale: 'fr-FR' });
-  await p.waitForSelector('.lenguas');
+  await p.waitForSelector('.puerta form');
   ok('navegador em francês cai no espanhol', await lenguaDe(p) === 'es-CL', await lenguaDe(p));
+  ok('na porta não se escolhe idioma', await p.locator('.puerta :is(select, [lang])').count() === 0);
   for (const lengua of ['pt', 'en']) {
-    await p.click(`.lenguas button:has-text("${DICE[lengua].lengua}")`);
+    await entrar(p, luis);
+    await p.waitForSelector('main > *');
+    await p.ir('mas');
+    await p.selectOption('.rejilla select >> nth=0', lengua);
+    await p.waitForSelector(`.barra-baja:has-text("${DICE[lengua].inicio}")`);
     await p.espera(900);
+    await p.api('POST', 'salir');
+    await p.reload();
+    await p.waitForSelector('.puerta form');
     await p.foto(`${lengua}-puerta`);
     await entrar(p, luis, 'errada123');
     await p.espera(900);
     const puerta = await p.texto('.puerta');
-    ok(`${lengua}: erro do servidor no idioma`, DICE[lengua].claveMala.test(puerta), puerta);
+    ok(`${lengua}: a porta fica no idioma da última conta`, DICE[lengua].claveMala.test(puerta), puerta);
   }
-  await entrar(p, luis);
-  await p.waitForSelector('main > *');
-  await p.espera(900);
 }
 
 async function seguirEnOtroAparato() {
@@ -101,6 +106,6 @@ async function seguirEnOtroAparato() {
 
 correr(async () => {
   for (const lengua of ['es', 'pt', 'en']) await trabajarEn(lengua);
-  await elegirEnLaPuerta();
+  await elegirDentroDelApp();
   await seguirEnOtroAparato();
 });

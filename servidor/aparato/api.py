@@ -37,7 +37,7 @@ def sincronizar(request, datos):
         return r
     if datos.get("contactos"):
         r["contactos"] = list(Contacto.objects.filter(empresa_id=u.empresa_id, activo=True)
-                              .values("id", "nombre", "es_proveedor", "es_cliente")[:5000])
+                              .values("id", "nombre", "es_proveedor", "es_cliente", "telefono")[:5000])
     # Criar, entregar ou anular um pendente sempre sobe a versão: sem versão nova, nada mudou aqui.
     if completo or version > desde:
         r["abiertos"] = [abierto(u, d) for d in para_lista(abiertos(u.empresa_id))]

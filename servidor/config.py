@@ -42,6 +42,9 @@ DATABASES = {
 # Quem pode criar conta: «abierta» é qualquer um; vazio é ninguém; outro texto é o código de convite.
 ALTA = os.environ.get("CODIGO_ALTA") or ("abierta" if DEBUG else "")
 
+# Como falar com quem vende: um telefone, um correio ou um endereço. Aparece na porta e em Más.
+SOPORTE = os.environ.get("SOPORTE", "").strip()
+
 _dominio = os.environ.get("DOMINIO", "")
 ALLOWED_HOSTS = ["*"] if DEBUG else [_dominio]
 CSRF_TRUSTED_ORIGINS = [f"https://{_dominio}"] if _dominio else []

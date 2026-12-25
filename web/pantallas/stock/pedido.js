@@ -15,8 +15,8 @@ import { ciclo, mandar, seGuardaAqui } from '../../local/ciclo.js';
 import { encolar, enColaDe } from '../../local/cola.js';
 import { enBodegaDe } from '../../marco/moldura.js';
 import { ir, irACrear, repintar } from '../../marco/navegacion.js';
-import { productoDelCamino } from '../comun.js';
-import { esOtraFactura, esVencida, llegaVencida, TERMINA } from './comun.js';
+import { porWhatsApp, productoDelCamino, TERMINA } from '../comun.js';
+import { esOtraFactura, esVencida, llegaVencida } from './comun.js';
 import { lineaPedido } from './lineaPedido.js';
 import { Preparacion } from './preparacion.js';
 
@@ -84,7 +84,7 @@ export function preparar(d, q) {
     } else {
       resumen.replaceChildren(h('div.resumen', null, h('span', null, f.length ? varios(f.length, 'producto incompleto', 'productos incompletos') : t('Está todo listo'))));
     }
-    btn.replaceChildren(entra ? t('Cerrar entrada') : f.length ? t('Entregar incompleto') : t('Entregar'), h('kbd', null, 'F10'));
+    btn.replaceChildren(entra ? t('Cerrar entrada') : f.length ? t('Entregar incompleto') : t('Entregar'), h('kbd', null, 'Ctrl+Enter'));
   }
   const preguntarResto = (f) => escoger(entra ? t('No llegó todo') : t('Entregar incompleto'), [
     h('div', null, f.slice(0, 8).map(({ x, n }) => par(x.nombre, n === 1 ? t('falta 1') : t('faltan {n}', { n: num(n) }))),
@@ -195,6 +195,7 @@ export function preparar(d, q) {
       h('button.quieto', { onclick: todo }, icono('bien'), entra ? t('Llegó todo') : t('Está todo'))),
     lista,
     h('div.papel', null, campo(entra ? t('Factura N°') : t('Boleta o factura N°'), escrito(p.b, 'externo', () => p.guardar(), { maxLength: 40, inputMode: 'numeric' }))),
+    entra && h('div.botones', null, porWhatsApp(d.contacto_id, d.lineas.filter((x) => x.pedida > 0).map((x) => [x.producto, x.pedida]))),
     d.se_anula && !red.sinSenal && h('div.acciones', null,
       h('button.quieto', { onclick: cambiar }, entra ? t('Cambiar la compra') : t('Cambiar el pedido')), h('button.quieto.peligro', { onclick: anular }, t('Anular'))),
     pie);

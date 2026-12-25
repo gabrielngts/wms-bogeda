@@ -53,7 +53,7 @@ Sirve para guardar lo que te piden. Queda reservado, y el stock baja solo cuando
 5. En **¿Para cuándo es?**, pon la fecha. Si no la sabes, déjala vacía.
 6. Toca **Guardar**. El pedido queda en **Inicio** y en **Documentos**.
 
-- Si no aparece **Guardar como pedido**, el administrador lo activa en **Empresa y opciones**, con **Usar pedidos y compras por llegar**.
+- Si no aparece **Guardar como pedido**, pide al soporte que active **Usar pedidos y compras por llegar**.
 - Si aparece «Elige el cliente del pedido.», elige uno. Un pedido siempre lleva cliente.
 - Para corregirlo, ábrelo y toca **Cambiar el pedido**. Para soltar lo reservado, toca **Anular**. Solo puede quien lo creó o el administrador.
 
@@ -111,4 +111,4 @@ La app elige sola el lote que vence antes. Tú solo tomas ese del estante.
 
 - La lista para elegir aparece solo si hay más de un lote.
 - Un lote vencido no se ofrece para vender. Sácalo con el motivo **Merma**.
-- Si no ves lotes, abre la ficha del producto, toca **Editar** y marca **Tiene vencimiento**. Antes el administrador activa **Usar lotes y vencimiento** en **Empresa y opciones**.
+- Si no ves lotes, abre la ficha del producto, toca **Editar** y marca **Tiene vencimiento**. Si esa casilla no está, pide al soporte que active **Usar lotes y vencimiento**.

@@ -1,7 +1,7 @@
 // O rodapé: que versão roda, em que instalação e em que sessão. É o que o suporte pede, e nada disso dá acesso.
 import { copiar } from '../base/avisos.js';
 import { h, icono } from '../base/elementos.js';
-import { estado } from '../base/estado.js';
+import { esAdmin, estado } from '../base/estado.js';
 import { corta, cuando, juntar } from '../base/formato.js';
 import { t } from '../base/idioma.js';
 import { local } from '../local/almacen.js';
@@ -11,6 +11,17 @@ export function version() {
   const s = estado.sistema;
   return s ? juntar(`v${s.version}`, s.hash, s.fecha && corta(s.fecha)) : '';
 }
+
+/** Como falar com o suporte, se quem instalou o disse: telefone (abre WhatsApp), correio ou endereço. */
+export function contactoDeSoporte() {
+  const c = estado.sistema?.soporte;
+  if (!c) return null;
+  const href = c.includes('@') ? 'mailto:' + c : /^https?:/.test(c) ? c : 'https://wa.me/' + c.replace(/\D/g, '');
+  return h('a', { href, target: '_blank', rel: 'noopener' }, c);
+}
+
+/** A versão, que para o administrador também é a porta dos parâmetros. */
+export const versionConPuerta = () => (esAdmin() ? h('a', { href: '#/mas/soporte' }, version()) : version());
 
 /** [nome, valor] do que identifica esta instalação. */
 export const datosDeSoporte = () => [[t('Versión'), version()], [t('Instalación'), estado.sistema?.instalacion], [t('Sesión'), estado.sistema?.sesion]]
@@ -29,5 +40,5 @@ export async function copiarDatos() {
 }
 
 export const pie = () => h('footer.sello', null,
-  datosDeSoporte().map(([n, v], i) => h('span', null, i > 0 && `${n} `, i > 0 ? h('b', null, v) : v)),
+  datosDeSoporte().map(([n, v], i) => h('span', null, i > 0 ? [`${n} `, h('b', null, v)] : versionConPuerta())),
   h('button', { onclick: copiarDatos, title: t('Copiar los datos para el soporte') }, icono('copiar'), t('copiar')));

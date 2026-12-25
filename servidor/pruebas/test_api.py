@@ -80,7 +80,7 @@ class Api(Base, TestCase):
         suya = Bodega.objects.create(empresa=otra, nombre="Unica")
         x = self.cliente(self.usuario("x@otra.cl", "ADMIN", otra))
         for url in (f"productos/{self.p.pk}", f"productos/{self.p.pk}/historial", "codigo/780001",
-                    f"documentos/{d.pk}", f"inicio?bodega={self.central.pk}"):
+                    f"documentos/{d.pk}", f"inicio?bodega={self.central.pk}", f"consultor?q=x&elegido=1&producto={self.p.pk}"):
             self.assertEqual(x.get(f"/api/{url}").status_code, 404, url)
         for url, datos in ((f"productos/{self.p.pk}", {"nombre": "x"}), (f"documentos/{d.pk}", {"revisar": False}),
                            (f"contactos/{prov.pk}", {"nombre": "x"}), (f"bodegas/{self.central.pk}", {"nombre": "x"}),
@@ -297,6 +297,7 @@ class Api(Base, TestCase):
         """Cada campo de cada endereço com valores absurdos: sempre responde 4xx ou aceita."""
         Empresa.objects.update(usa_pedidos=True, usa_lotes=True)
         self.admin.refresh_from_db()
+        self.parametros("usa_pedidos = si")  # deixa aberta a tela do suporte
         d, compra = self.entra(5), self.entra(5, pendiente=True)
         prov = Contacto.objects.create(empresa=self.e, nombre="Sur", es_proveedor=True)
         linea = {"producto": self.p.pk, "cantidad": 1, "costo": 1, "precio": 1, "lote": "", "vencimiento": "2027-01-01"}
@@ -319,9 +320,10 @@ class Api(Base, TestCase):
             ("post", "bodegas", {"nombre": "x", "direccion": "", "comuna": ""}),
             ("patch", f"bodegas/{self.local.pk}", {"nombre": "Local", "activa": True}),
             ("post", "usuarios", usu), ("patch", f"usuarios/{self.luis.pk}", {**usu, "activo": True}),
-            ("patch", "empresa", {"nombre": "x", "rut": "", "vende_sin_stock": True, "minutos_bloqueo": 5,
-                                  "usa_pedidos": True, "usa_lotes": False, "dias_aviso": 30}),
+            ("patch", "empresa", {"nombre": "x", "rut": "", "giro": "x", "direccion": "x", "comuna": "x"}),
+            ("post", "soporte", {"clave": "x"}), ("patch", "parametros", {"texto": "iva = 19", "probar": True}),
             ("patch", "yo", {"pin": "1234", "clave": "x", "clave_nueva": "martillo-97"}),
+            ("patch", "yo", {"idioma": "pt", "recuerdo": {"bodega": 1, "tema": "claro", "historial": [["productos/1", "x", "productos", 1]]}}),
             ("post", "entrar", {"email": "a@b.cl", "clave": "x"}), ("post", "cuenta", {**usu, "empresa": "x"}),
         ]
         basura = [None, [], {}, [1], {"a": 1}, True, -1, 1e300, 10**25, "", " ", "a\x00b", "x" * 5000, "¿?", "NaN", "\ud800"]

@@ -75,9 +75,9 @@ export async function api(metodo, ruta, datos, { callado = false, repetido = fal
   throw new Falla(cuerpo.error || t('Algo falló. Prueba de nuevo.'), r.status, cuerpo);
 }
 
-/** Baixa o arquivo pedindo como em qualquer tela: se falta o PIN ou o sinal, diz. */
-export async function bajar(ruta, nombre) {
-  const url = URL.createObjectURL(await api('GET', ruta, null, { archivo: true }));
+/** Baixa o arquivo pedindo como em qualquer tela: se falta o PIN ou o sinal, diz. Com `datos`, manda-os antes. */
+export async function bajar(ruta, nombre, datos) {
+  const url = URL.createObjectURL(await api(datos ? 'POST' : 'GET', ruta, datos, { archivo: true }));
   Object.assign(document.createElement('a'), { href: url, download: nombre }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60e3);
 }

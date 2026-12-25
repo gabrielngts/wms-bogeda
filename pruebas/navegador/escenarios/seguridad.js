@@ -1,6 +1,6 @@
 // O que ninguém pode fazer: ver outra empresa, mandar números absurdos, entregar duas vezes, passar do seu papel.
 const { abrir, abrirPuerta, ana, luis, clave, ok, correr } = require('../base');
-const { correoNuevo, producto, ficha, en, mover, idBodega, documentos } = require('../pasos');
+const { correoNuevo, producto, ficha, en, mover, idBodega, documentos, ponerParametros } = require('../pasos');
 
 const ESPERAS = { denegado: [403], noExiste: [404], ajeno: [400, 404], malo: [400] };
 
@@ -14,7 +14,7 @@ async function crearOtraEmpresa() {
   ok('segunda empresa criada', !creada.error, creada);
   await p.reload();
   await p.waitForSelector('#contenido > *');
-  await p.api('PATCH', 'empresa', { usa_pedidos: true, usa_lotes: true });
+  await ponerParametros(p, 'usa_pedidos = si\nusa_lotes = si');
   const bodega = (await p.api('GET', 'yo')).bodegas[0].id;
   const suyo = await p.api('POST', 'productos', { nombre: 'Ajeno', bodega, stock: 5, costo: 10 });
   return { p, bodega, producto: suyo.id };

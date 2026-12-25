@@ -2,7 +2,7 @@
 import { copiar, dialogo } from '../base/avisos.js';
 import { h, icono } from '../base/elementos.js';
 import { estado } from '../base/estado.js';
-import { conSigno, cuando, dia, diaSolo, enFrase, hora, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
+import { conSigno, cuando, dia, diaSolo, enFrase, hora, medida, MOTIVO, num, tituloDoc, varios } from '../base/formato.js';
 import { elegir, formulario } from '../base/formularios.js';
 import { t } from '../base/idioma.js';
 import { api, red } from '../base/servidor.js';
@@ -48,6 +48,27 @@ export async function productoDelCamino(q, ruta) {
   if (!deAqui(id)) await ciclo(); // recém-criado: ainda não estava neste aparelho
   const p = deAqui(id);
   return p && [p, Number(q.get('factor')) || 1];
+}
+
+// ------------------------------------------------------------ comprar
+
+/** Já há outro a medias na tela onde este ia ser escrito. */
+export const TERMINA = {
+  entrada: t('Primero termina la entrada que tienes a medias.'), salida: t('Primero termina la salida que tienes a medias.'),
+  traslado: t('Primero termina el traslado que tienes a medias.'),
+};
+const MAX_ENLACE = 6000; // letras: um endereço maior que isto não abre
+
+/** Leva a lista de uma compra ao chat do fornecedor. `lineas`: [[produto, quantas]]. Um celular do Chile se guarda sem o 56. */
+export function porWhatsApp(contacto, lineas) {
+  const fono = (local.contactos.find((c) => c.id === contacto)?.telefono || '').replace(/\D/g, '');
+  const texto = [t('Hola. Este es un pedido de {empresa}:', { empresa: estado.empresa.nombre }), ...lineas.map(([id, n]) => {
+    const p = local.productos.get(id), codigo = p?.codigos.find(([, factor]) => factor === 1)?.[0];
+    return p && `• ${p.nombre}${codigo ? ` (${codigo})` : ''}: ${medida(n, p.unidad)}`;
+  })].filter(Boolean).join('\n');
+  const href = `https://wa.me/${fono.length === 9 ? '56' + fono : fono.length > 10 ? fono : ''}?text=${encodeURIComponent(texto)}`;
+  return href.length > MAX_ENLACE ? h('button', { onclick: () => copiar(texto) }, icono('copiar'), t('Copiar la lista'))
+    : h('a.boton', { href, target: '_blank', rel: 'noopener' }, icono('mensaje'), t('Enviar por WhatsApp'));
 }
 
 // ------------------------------------------------------------ documentos em uma lista

@@ -64,7 +64,7 @@ export class Preparacion {
   comoMovimiento() {
     const { d } = this;
     return {
-      motivo: d.motivo, contacto: d.contacto_id || '', externo: d.externo, nota: d.nota, entrega: d.entrega || '',
+      motivo: d.motivo, contacto: d.contacto_id || '', externo: d.externo, nota: d.nota, entrega: d.entrega || '', se_pide: true,
       lineas: d.lineas.map((x) => {
         const p = deAqui(x.producto, d.bodega_id);
         return {

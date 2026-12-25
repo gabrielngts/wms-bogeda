@@ -436,17 +436,17 @@ class ApiPedidos(ConPedidos, TestCase):
 
     def test_opciones(self):
         y = self.yogur()
-        self.assertEqual(self.patch(self.a, "empresa", usa_lotes=False).status_code, 409)
+        self.assertEqual(self.parametros("usa_lotes = no").status_code, 409)
         y.controla_lote = False
         y.save()
-        self.assertEqual(self.patch(self.a, "empresa", usa_lotes=False, dias_aviso=15).json()["dias_aviso"], 15)
+        self.assertIn("dias_aviso = 15", self.parametros("usa_lotes = no\ndias_aviso = 15").json()["texto"])
         r = self.patch(self.a, f"productos/{y.pk}", controla_lote=True)
-        self.assertIn("Activa los lotes", r.json()["error"])
+        self.assertIn("no usa lotes", r.json()["error"])
         self.entra(20)
         d = self.pedido(3)
-        self.assertEqual(self.patch(self.a, "empresa", usa_pedidos=False).status_code, 409)
+        self.assertEqual(self.parametros("usa_pedidos = no").status_code, 409)
         motor.anular(self.admin, d.pk)
-        self.assertEqual(self.patch(self.a, "empresa", usa_pedidos=False).status_code, 200)
+        self.assertEqual(self.parametros("usa_pedidos = no").status_code, 200)
 
     def test_lotes_que_vencen(self):
         y = self.yogur(A=(4, 5), B=(20, 90), C=(3, 2))

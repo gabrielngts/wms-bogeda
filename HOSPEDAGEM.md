@@ -48,6 +48,15 @@ O repositório público deixa qualquer um copiar o que você quer vender. Para f
 3. No servidor: `bodega atualizar`, para ver que funciona.
 4. No GitHub: *Settings > General > Danger Zone > Change visibility > Private*.
 
+## Preparar cada cliente
+
+1. `bodega contacto +569...`, uma vez: o app mostra ao cliente como falar com você.
+2. Mande o convite e espere o cliente criar a conta.
+3. Peça o código de *Instalación*, do rodapé, e rode `bodega soporte CODIGO`.
+4. No app dele, como administrador, clique na versão do rodapé, escreva a chave e cole os parâmetros.
+
+O texto dos parâmetros serve de um cliente para outro. Guarde um modelo por tipo de negócio.
+
 ## Quem pode criar conta
 
 Só quem tem o convite. `bodega convite` mostra o endereço para mandar ao cliente. `bodega convite-novo` troca o código, e o antigo deixa de servir. Cada conta criada é uma empresa separada, que não vê as outras.
@@ -70,7 +79,8 @@ Antes do primeiro cliente, use um domínio seu:
 | `bodega backup` | Backup agora |
 | `bodega restaurar respaldos/ARQUIVO` | Volta tudo para aquele backup. O que havia antes fica guardado noutro banco |
 | `bodega senha CORREO` | Troca a senha de um usuário |
-| `bodega soporte CODIGO` | De quem é o código do rodapé do app: empresa, pessoa, hora e versão |
+| `bodega soporte CODIGO` | De quem é o código do rodapé do app: empresa, pessoa, hora e versão. Com o da instalação, mostra a chave do dia para mudar os parâmetros |
+| `bodega contacto TELEFONE` | Põe no app como o cliente fala com você: telefone, e-mail ou endereço |
 | `bodega registro` | Últimas mensagens e erros |
 
 Toda madrugada o servidor faz um backup, restaura num banco à parte e confere se o saldo bate com os movimentos. Só então o backup conta como bom. Guarda os 14 últimos em `/opt/bodega/respaldos`. O resultado fica em `/var/log/bodega.log`.

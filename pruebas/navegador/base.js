@@ -95,7 +95,8 @@ async function abrirPuerta({ ancho = 390, alto, sw = 'block', lengua = SIN_TRADU
     timezoneId: 'America/Santiago',
     ...mas,
   });
-  if (lengua) await contexto.addInitScript((l) => { localStorage.idioma ||= l; }, lengua);
+  // Como se a pessoa o tivesse escolhido neste aparelho: manda sobre o da conta.
+  if (lengua) await contexto.addInitScript((l) => { if (!localStorage.idioma) Object.assign(localStorage, { idioma: l, 'idioma-nuevo': '1' }); }, lengua);
   if (SIN_TRADUCIR) await espiar(contexto);
   const p = await contexto.newPage();
   Object.assign(p, herramientas(p));

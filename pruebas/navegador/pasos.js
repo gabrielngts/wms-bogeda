@@ -1,5 +1,6 @@
 // Passos que se repetem entre cenários, e o que se sabe da empresa que `manage.py demo` cria.
 const { randomUUID } = require('node:crypto');
+const { python } = require('./entorno');
 
 const CODIGO = {
   aceite: '780000100001',
@@ -39,6 +40,14 @@ const documentos = async (p, consulta) => (await p.api('GET', 'documentos?' + co
 /** Outra pessoa, ou outro aparelho, registra enquanto a tela está aberta. */
 const mover = (p, datos) => p.api('POST', 'documentos', { uid: randomUUID(), ...datos });
 
+/** Como faz o suporte: com a chave de hoje, que só o servidor sabe dizer. */
+const claveDeSoporte = (instalacion) => python('manage.py', 'soporte', instalacion).match(/só hoje: (\S+)/)[1];
+async function ponerParametros(p, texto) {
+  const { sistema } = await p.api('GET', 'yo');
+  await p.api('POST', 'soporte', { clave: claveDeSoporte(sistema.instalacion) });
+  return p.api('PATCH', 'parametros', { texto });
+}
+
 // ------------------------------------------------------------ na tela
 
 /** Aperta o botão e espera o aviso de que ficou guardado. Devolve o que diz. */
@@ -76,6 +85,6 @@ async function abrirPendiente(p, tipo) {
 }
 
 module.exports = {
-  CODIGO, CAJA_DE_12, DIALOGO, HECHO, fecha, correoNuevo, producto, ficha, en, idBodega, documentos, mover,
+  CODIGO, CAJA_DE_12, DIALOGO, HECHO, fecha, correoNuevo, producto, ficha, en, idBodega, documentos, mover, claveDeSoporte, ponerParametros,
   registrar, confirmar, responder, esperarDialogo, usarBodega, elegirContacto, abrirPendiente,
 };

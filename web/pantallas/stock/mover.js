@@ -51,7 +51,11 @@ export async function mover({ arg: tipo, q }) {
     caja.lugar.replaceChildren(...(m.deDanados ? [campo(t('Sale de'), lugar('de', [estado.bodega, estado.danados]))] : []));
     lista.classList.toggle('sin-precio', !entra && !m.esVenta);
     btnPendiente.hidden = !m.deja;
-    if (m.deja) btnPendiente.replaceChildren(m.deja.boton, h('kbd', null, 'F9'));
+    if (m.deja) btnPendiente.replaceChildren(m.deja.boton, h('kbd', null, 'Alt+Enter'));
+    // O que veio de Reponer ou de um pedido ainda não chegou nem saiu: o botão cheio é o de deixá-lo pendente.
+    const sePide = Boolean(m.deja && m.b.se_pide);
+    btnPendiente.classList.toggle('principal', sePide);
+    btn.classList.toggle('principal', !sePide);
     alCambiarLugar();
     await ponerContacto(reglas.rol);
   }
@@ -157,7 +161,7 @@ export async function mover({ arg: tipo, q }) {
   });
 
   // ---------------------------------------------- montagem
-  const btn = h('button.principal', { onclick: registrar }, REGISTRAR[tipo], h('kbd', null, 'F10'));
+  const btn = h('button.principal', { onclick: registrar }, REGISTRAR[tipo], h('kbd', null, 'Ctrl+Enter'));
   const btnPendiente = h('button.deja', { hidden: true, onclick: dejarPendiente });
   const pie = pieConErrores(resumen, h('button', { onclick: cancelar }, t('Cancelar'), h('kbd', null, 'Esc')), btnPendiente, btn);
   const lector = buscador({ alElegir: agregar, seguido: true, crear: (codigo) => irACrear(codigo, tipo) });

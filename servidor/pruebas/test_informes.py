@@ -24,7 +24,7 @@ COSTOS = {k for f in FUENTES.values() for k, c in f.columnas.items() if c.costo}
 class Informes(Base, TestCase):
     def setUp(self):
         self.preparar()
-        self.e.usa_lotes = True
+        self.e.usa_lotes = self.e.usa_pedidos = True
         self.e.save()
         self.pan = self.producto("PAN", "Pan", precio=1000, categoria="Comida")
         self.sur = Contacto.objects.create(empresa=self.e, nombre="Sur", es_proveedor=True)
@@ -116,10 +116,24 @@ class Informes(Base, TestCase):
         self.assertEqual(self.cliente(self.eva).post("/api/informes", {}, content_type="application/json").status_code, 403)
         self.assertEqual(self.client.get("/api/informes/reponer.csv").status_code, 401)
 
+    def test_pendientes_dice_lo_que_falta(self):
+        roble = Contacto.objects.create(empresa=self.e, nombre="Roble", es_cliente=True)
+        manana = timezone.localdate() + timedelta(1)
+        self.sale(3, pendiente=True, contacto=roble.pk, entrega=str(manana))
+        self.entra(7, 600, pendiente=True, contacto=self.sur.pk)
+        self.sale(2)
+        filas = self.tabla("pendientes")
+        self.assertEqual([(f["contacto"], f["pedida"], f["entrega"]) for f in filas], [("Roble", 3, str(manana)), ("Sur", 7, None)])
+        self.assertEqual([f["contacto"] for f in self.tabla("pendientes", tipo="ENTRADA")], ["Sur"])
+        self.e.usa_pedidos = False
+        self.e.save()
+        self.ver("pendientes", espera=404)
+
     def test_dos_empresas_no_se_ven(self):
-        otra = Empresa.objects.create(nombre="Otra", usa_lotes=True)
+        otra = Empresa.objects.create(nombre="Otra", usa_lotes=True, usa_pedidos=True)
         Bodega.objects.create(empresa=otra, nombre="Suya")
         ella = self.usuario("eli@y.cl", "ADMIN", otra)
+        self.sale(1, pendiente=True, contacto=Contacto.objects.create(empresa=self.e, nombre="Roble", es_cliente=True).pk)
         self.doc("SALIDA", "VENTA", {"producto": self.p.pk, "cantidad": 1, "precio": 1990})
         for clave, i in LISTOS.items():
             self.assertTrue(clave in ("quietos", "vencimientos", "merma", "diferencias") or self.ver(clave)["total"], clave)

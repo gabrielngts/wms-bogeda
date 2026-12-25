@@ -1,9 +1,9 @@
 // Entrar e criar conta.
 import { h } from '../base/elementos.js';
 import { campo, formar } from '../base/formularios.js';
-import { idioma, IDIOMAS, t, usarIdioma } from '../base/idioma.js';
+import { t } from '../base/idioma.js';
 import { api } from '../base/servidor.js';
-import { version } from './pie.js';
+import { contactoDeSoporte, version } from './pie.js';
 
 const texto = (props) => h('input', { required: true, ...props });
 const correo = () => texto({ type: 'email', autocomplete: 'username', autocapitalize: 'off', maxLength: 254 });
@@ -21,21 +21,17 @@ function campoClave(input, ayuda) {
   return c;
 }
 
-/** Cada idioma com o seu próprio nome: quem não lê o que está na tela acha o seu. */
-const lenguas = () => h('div.fichas.lenguas', { role: 'group', 'aria-label': t('Idioma') }, Object.entries(IDIOMAS).map(([k, nombre]) =>
-  h('button', { lang: k, 'aria-pressed': String(k === idioma), onclick: () => usarIdioma(k) }, nombre)));
-
 /** `alta`: «abierta», «codigo» o «cerrada». Una invitación llega como #/invitacion/CODIGO. */
 export function entrar(listo, alta = 'cerrada') {
   const invitacion = decodeURIComponent(location.hash.match(/^#\/invitacion\/([\w-]+)$/)?.[1] ?? '');
-  const caja = h('div.puerta');
+  const caja = h('div.puerta'), contacto = contactoDeSoporte();
 
   function mostrar(campos, boton, enviar, pie) {
     const btn = h('button.principal.ancho', { type: 'submit' }, boton);
-    caja.replaceChildren(lenguas(), h('div.tarjeta', null,
+    caja.replaceChildren(h('div.tarjeta', null,
       h('div.rotulo', null, h('img', { src: 'icono.svg', alt: '', width: 44, height: 44 }), h('h1', null, 'Bodega')),
       formar(btn, async () => listo(await enviar()), campos, btn, { noValidate: false }), pie),
-    h('p.version', null, version()));
+    h('p.version', null, version(), contacto && [' · ', contacto]));
     caja.querySelector('input').focus();
   }
   function ingreso() {

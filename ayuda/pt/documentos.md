@@ -39,7 +39,7 @@ Serve para desfazer um documento mal registrado. Um documento fechado não se ed
 id: documentos-pendientes
 pantalla: documentos
 quien: ADMIN, BODEGA
-preguntas: O que falta entregar? | Que compras não chegaram? | Como cancelo um pedido? | Como mudo um pedido que já salvei? | O cliente desistiu do pedido
+preguntas: Onde vejo o que está pendente? | Como cancelo um pedido? | Como mudo um pedido que já salvei? | O cliente desistiu do pedido
 
 Serve para ver os pedidos a entregar e as compras a chegar, e para mudar os que não vão mais.
 
@@ -50,7 +50,7 @@ Serve para ver os pedidos a entregar e as compras a chegar, e para mudar os que 
 5. Para corrigir a lista, toque em **Alterar o pedido** ou **Alterar a compra**. O documento se anula, e a lista volta para você corrigir e salvar outra vez.
 6. Se não vai mais, toque em **Anular**. O estoque não muda, e o que estava reservado fica livre.
 
-- Se você não vê **Pendentes**, o administrador liga **Usar pedidos e compras a chegar** em **Empresa e opções**.
+- Se você não vê **Pendentes**, peça ao suporte que ligue **Usar pedidos e compras a chegar**.
 - Se você não vê os botões para alterar ou anular, peça a quem criou o documento ou ao administrador. Também é preciso ter sinal.
 - Se diz «Primeiro termine a saída que está pela metade.», registre ou apague essa lista em **Saída** e tente de novo.
 

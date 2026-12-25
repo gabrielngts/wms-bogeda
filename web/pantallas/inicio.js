@@ -12,7 +12,10 @@ import { conRespaldo } from '../local/ciclo.js';
 import { abiertosDeAqui, rechazados } from '../local/cola.js';
 import { conteoDe, porSubir } from '../local/conteos.js';
 import { buscadorDeFichas } from '../marco/moldura.js';
+import { historial } from '../marco/recuerdo.js';
 import { notaGuardado, tablaDocs } from './comun.js';
+
+const VISTOS = 6;
 
 /** O mesmo resumo que daria o servidor, com o que há neste aparelho. */
 function deAqui() {
@@ -29,7 +32,7 @@ export async function inicio() {
   if (!r.productos) return primerDia();
   const pendientes = tareas(r), varias = estado.bodegas.length > 1;
   const grande = (ruta, texto, clase) => h('a.boton.grande', { href: '#/' + ruta, class: clase }, icono(ruta), texto);
-  const ultimos = tablaDocs({ corta: true });
+  const ultimos = tablaDocs({ corta: true }), vistos = historial().slice(0, VISTOS);
   ultimos.nodo.append(...r.ultimos.map(ultimos.fila));
   return h('div.inicio', null,
     h('h1.oculto', null, t('Inicio')),
@@ -40,7 +43,9 @@ export async function inicio() {
       grande('conteo', t('Contar'), 'cuenta-todo')),
     h('section', null, h('h2', null, t('Para hoy')),
       h('div.lista', null, pendientes.length ? pendientes : h('p.al-dia', null, icono('bien'), t('Todo al día.')))),
-    r.ultimos.length > 0 && h('section', null,
+    vistos.length > 0 && h('section', null, h('h2', null, t('Seguir donde quedaste')),
+      h('div.vistos', null, vistos.map(([ruta, nombre, seccion]) => h('a.boton', { href: '#/' + ruta, title: nombre }, icono(seccion), h('span', null, nombre))))),
+    r.ultimos.length > 0 && h('section.ultimos', null,
       h('h2', null, t('Últimos movimientos'), h('a', { href: '#/documentos' }, t('Ver todos'))),
       ultimos.nodo),
     !r.ultimos.length && !red.sinSenal && mueve() && h('p.nota', null, esAdmin()

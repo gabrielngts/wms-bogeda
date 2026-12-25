@@ -27,6 +27,8 @@ CUIDADO: não rode duas execuções ao mesmo tempo. As duas usam o mesmo banco t
 | `test_pedidos.py` | Pedidos, compras por chegar, traslado, danificados, lotes e entregas simultâneas |
 | `test_conteo.py` | Contagem com vendas no meio, várias pessoas, tolerância e fechamento |
 | `test_api.py` | Sessão, PIN, freio, CSRF, papéis, isolamento por empresa, cadastro e pedidos malformados |
+| `test_consultor.py` | As perguntas do dia nos três idiomas, o que cada papel pode saber, e que nada se inventa |
+| `test_cuentas.py` | Os parâmetros do suporte e o que a conta lembra |
 | `test_aparato.py` | Sincronização, arquivos para instalar o app, versão e código de suporte |
 | `test_importar.py` | Planilhas de produtos e vendas: formatos, colunas, repetição e linhas ruins |
 | `test_integrar.py` | Chaves, leitura e envio pela API externa, enlace vivo, importação de contatos e compras |

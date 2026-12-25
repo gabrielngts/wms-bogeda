@@ -9,11 +9,14 @@ const ESCRIBE = {
 };
 const NUMEROS = ['numero', 'plata', 'costo', 'por_ciento'];
 
+/** Como se pode ordenar, para o celular, que não mostra os títulos. O maior e o mais novo primeiro. */
+export const ordenes = (r) => r.columnas.map((c) => [([...NUMEROS, 'fecha', 'momento', 'mes'].includes(c.tipo) ? '-' : '') + c.k, c.nombre]);
+
 /** `ordenar('-valor')`: do maior ao menor. */
 export function hoja(r, ordenar) {
   const texto = (c, x) => (x === null || x === '' ? '' : (ESCRIBE[c.tipo] || String)(x));
   // Um dado comprido leva a linha inteira da ficha, igual em todas as fichas.
-  const larga = (c, i) => r.filas.some((f) => texto(c, [f[i]].flat()[0]).length > 11);
+  const larga = (c, i) => r.filas.some((f) => texto(c, [f[i]].flat()[0]).length > 9);
   const columnas = r.columnas.map((c, i) => {
     const numero = NUMEROS.includes(c.tipo);
     return { ...c, numero, clase: numero ? 'numero' : larga(c, i) ? 'larga' : '' };

@@ -13,8 +13,10 @@ from django.utils import timezone
 
 from ..conteo import reglas as conteo
 from ..models import (
+    Bodega,
     Codigo,
     Documento,
+    Empresa,
     Movimiento,
     Producto,
     ProductoBodega,
@@ -191,6 +193,43 @@ class Importar(Base, TestCase):
             self.manda(r.content, tipo, importar=True)
         p = Producto.objects.get(empresa=self.e, sku="ACE01")
         self.assertEqual(self.saldo(p), 24 - 8)
+        r = self.manda(self.client.get("/api/planilla/comparar.xlsx").content, "comparar")
+        self.assertEqual(r["grupos"]["distintos"]["total"], 1)
+
+    def test_comparar_dice_que_cuadra_y_no_graba(self):
+        cinta, cloro, clavo = self.producto("CIN", "Cinta"), self.producto("CLO", "Cloro"), self.producto("CLA", "Clavo", unidad="KG")
+        self.entra(30)
+        self.entra(5, p=cinta)
+        self.entra(2, p=cloro)
+        self.entra(1.5, p=clavo)
+        self.entra(9, p=self.producto("LOC", "Solo en el local"), bodega=self.local.pk)
+        Codigo.objects.create(empresa=self.e, producto=self.p, codigo="CAJA", factor=12)
+        a = self.xlsx(["Código", "Cantidad", "Nombre"], ["ACE", 6, ""], ["CAJA", 2, ""], ["cin", 7, ""], ["CLA", "1,5", ""],
+                      ["NADA", 3, "Martillo"], ["LOC", None, ""], ["CLO", "tres", ""], [None, 4, "Sin código"])
+        antes = (Registro.objects.count(), Movimiento.objects.count(), Producto.objects.count())
+        r = self.manda(a, "comparar", importar=True)
+        g = r["grupos"]
+        self.assertEqual({k: x["total"] for k, x in g.items()}, {"cuadran": 3, "distintos": 1, "solo_planilla": 1, "solo_app": 1})
+        self.assertEqual(g["distintos"]["filas"], [{"id": cinta.pk, "nombre": "Cinta", "codigo": "CIN", "planilla": 7, "app": 5}])
+        self.assertEqual(g["solo_planilla"]["filas"], [{"id": None, "nombre": "Martillo", "codigo": "NADA", "planilla": 3, "app": None}])
+        self.assertEqual([x["codigo"] for x in g["solo_app"]["filas"]], ["CLO"])  # a sua linha não se entende
+        self.assertEqual([(x["fila"], x["texto"]) for x in r["problemas"]], [(8, "«tres» no es un número"), (9, "falta el código")])
+        self.assertEqual(antes, (Registro.objects.count(), Movimiento.objects.count(), Producto.objects.count()))
+
+    def test_comparar_se_baja_en_excel(self):
+        self.entra(5)
+        a = SimpleUploadedFile("a.csv", "Código;Cantidad\nACE;7\n=1+1;1".encode())
+        r = self.c.post("/api/importar", {"archivo": a, "datos": json.dumps({"tipo": "comparar", "bodega": self.central.pk, "bajar": True})})
+        filas = list(openpyxl.load_workbook(io.BytesIO(r.content)).active.values)
+        self.assertEqual(filas, [("Resultado", "Producto", "Código", "Planilla", "App", "Diferencia"), ("No cuadra", "Aceite 1 L", "ACE", 7, 5, -2),
+                                 ("Solo en la planilla", None, "=1+1", 1, None, -1)])
+
+    def test_comparar_es_de_la_propia_bodega_y_del_administrador(self):
+        a = self.xlsx(["Código", "Cantidad"], ["ACE", 1])
+        self.manda(a, "comparar", quien=self.luis, espera=403)
+        otra = Bodega.objects.create(empresa=Empresa.objects.create(nombre="Otra"), nombre="Ajena")
+        self.manda(a, "comparar", espera=404, bodega=otra.pk)
+        self.assertEqual(self.post(self.c, "llaves", nombre="x", permiso="ENVIAR").status_code, 201)
 
     def test_grande(self):
         filas = [[f"Producto {i}", f"S{i}", 780000000000 + i, i % 50 + 1, 1000 + i, 500, "Cat", "A-01", 5, 20]

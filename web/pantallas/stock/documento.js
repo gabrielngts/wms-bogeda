@@ -27,6 +27,7 @@ const DIO_LUGAR_A = {
 
 function cerrado(d) {
   const conteo = d.tipo === 'CONTEO', traslado = d.tipo === 'TRASLADO', derivados = d.derivados || [];
+  const llego = d.tipo === 'ENTRADA' && d.estado === 'CERRADO' && ['COMPRA', 'SALDO_INICIAL'].includes(d.motivo);
   const totales = (...filas) => h('div.totales', null, filas);
   return h('div.documento', { class: d.tipo.toLowerCase() },
     cabeza(tituloDoc(d), { volver: '#/documentos', bajo: juntar(traslado ? `${d.bodega} → ${d.destino}` : MOTIVO[d.motivo], conteo && d.nota, d.contacto) }),
@@ -42,7 +43,8 @@ function cerrado(d) {
     h('div.lista', null, d.lineas.map((x) => fila(d, x))),
     d.total != null && totales(par(t('Neto'), pesos(d.neto)), par(t('IVA'), pesos(d.impuesto)), par(t('Total'), pesos(d.total), 'fuerte')),
     d.neto_compra !== undefined && totales(par(t('Neto de la compra'), pesos(d.neto_compra), 'fuerte')),
-    !red.sinSenal && (d.se_anula || d.se_devuelve) && h('div.botones', null,
+    !red.sinSenal && (d.se_anula || d.se_devuelve || llego) && h('div.botones', null,
+      llego && h('a.boton', { href: '#/mas/etiquetas?documento=' + d.id }, t('Imprimir etiquetas')),
       d.se_anula && h('button.peligro', { onclick: (ev) => anular(d, ev.currentTarget) }, t('Anular')),
       d.se_devuelve && h('button', { onclick: () => devolver(d) }, t('Registrar devolución'))));
 }

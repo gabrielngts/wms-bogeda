@@ -36,7 +36,7 @@ Use this to remember what you bought and is on its way. It does not add to the s
 5. In **When does it arrive?**, set the date. If you do not know it, leave it empty.
 6. Tap **Save**. The purchase stays in **Home** and in **Documents**.
 
-- If **Leave as on the way** does not appear, the administrator turns it on in **Company and options**, with **Use orders and purchases on the way**.
+- If **Leave as on the way** does not appear, ask support to turn on **Use orders and purchases on the way**.
 - If you made a mistake, open the purchase and tap **Change the purchase** or **Void**. Only the person who created it or the administrator can.
 - You enter the batch and the expiry date when you receive it.
 

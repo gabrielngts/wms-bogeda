@@ -36,7 +36,7 @@ Serve para lembrar o que você comprou e está a caminho. Não soma ao estoque a
 5. Em **Quando chega?**, ponha a data. Se não souber, deixe vazia.
 6. Toque em **Salvar**. A compra fica em **Início** e em **Documentos**.
 
-- Se não aparecer **Deixar a chegar**, o administrador liga em **Empresa e opções**, com **Usar pedidos e compras a chegar**.
+- Se não aparecer **Deixar a chegar**, peça ao suporte que ligue **Usar pedidos e compras a chegar**.
 - Se você errou, abra a compra e toque em **Alterar a compra** ou **Anular**. Só pode quem a criou ou o administrador.
 - O lote e o vencimento se escrevem ao receber.
 

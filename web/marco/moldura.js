@@ -16,6 +16,8 @@ import { latir } from './latido.js';
 import { grupos } from './menu.js';
 import { ir, irACrear, pintarEn, repintar } from './navegacion.js';
 import { copiarDatos, pie } from './pie.js';
+import { avisarCambio } from './recuerdo.js';
+import { verAtajos } from './teclado.js';
 
 // ------------------------------------------------------------ sinal e fila
 
@@ -46,6 +48,7 @@ const deLaLista = (id) => estado.bodegas.find((b) => b.id === Number(id));
 function usarBodega(id) {
   localStorage.setItem(llave(), id);
   estado.bodega = deLaLista(id) || estado.bodega;
+  avisarCambio();
 }
 /** Muda de bodega e refaz a moldura. */
 export function enBodegaDe(id) {
@@ -91,6 +94,7 @@ function perfil() {
     h('div.enlaces', null,
       h('a', { href: '#/mas?abrir=pin' }, icono('bien'), usuario.tiene_pin ? t('Cambiar PIN') : t('Crear PIN')),
       h('a', { href: '#/mas?abrir=clave' }, icono('ojo'), t('Cambiar clave')),
+      h('button', { onclick: verAtajos }, icono('teclado'), t('Atajos de teclado')),
       h('button', { onclick: copiarDatos }, icono('copiar'), t('Copiar datos para el soporte')),
       h('button', { onclick: (ev) => sesion.salir(ev.currentTarget) }, icono('irse'), t('Salir'))));
   return [h('button.perfil', { popoverTargetElement: caja, title: t('Tu cuenta') }, icono('persona'), h('span', null, usuario.nombre.split(' ')[0])), caja];
@@ -110,6 +114,10 @@ export function moldura() {
       h('a.marca', { href: '#/' }, h('img', { src: 'icono.svg', alt: '', width: 26, height: 26 }), h('span', null, estado.empresa.nombre)),
       h('div.busca', null, busca, h('kbd', null, '/')),
       h('div.lados', null, chip,
+        // A ajuda da tela onde a pessoa está.
+        h('a.quieto', { href: '#/consultor', 'aria-label': t('Consultor'), title: t('Pregunta por tu stock o cómo se hace algo'), onclick: (ev) => {
+          ev.currentTarget.href = '#/consultor?de=' + location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/(\d+|nuevo).*/, '');
+        } }, icono('consultor')),
         h('div.lugar', null, estado.bodegas.length > 1
           ? elegir(estado.bodegas.map((b) => [b.id, b.nombre]), estado.bodega.id, {
             'aria-label': t('Bodega'), onchange: (ev) => { usarBodega(ev.target.value); repintar(); },

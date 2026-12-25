@@ -12,14 +12,17 @@ import { escucharTeclado } from './marco/teclado.js';
 import { guardarApp } from './marco/version.js';
 import { conteo } from './pantallas/conteo/conteo.js';
 import { revisar } from './pantallas/conteo/revisar.js';
+import { consultor } from './pantallas/consultor.js';
 import { inicio } from './pantallas/inicio.js';
 import { informe } from './pantallas/informes/informe.js';
 import { informes } from './pantallas/informes/informes.js';
 import { empresa } from './pantallas/mas/empresa.js';
+import { etiquetas } from './pantallas/mas/etiquetas.js';
 import { importar } from './pantallas/mas/importar.js';
 import { integraciones } from './pantallas/mas/integraciones.js';
 import { bodegas, contactos, usuarios } from './pantallas/mas/mantenedores.js';
 import { mas } from './pantallas/mas/mas.js';
+import { soporte } from './pantallas/mas/soporte.js';
 import { ajuste } from './pantallas/productos/ajuste.js';
 import { editarProducto } from './pantallas/productos/editar.js';
 import { historial, producto } from './pantallas/productos/producto.js';
@@ -33,6 +36,7 @@ const ajusta = () => estado.empresa.puede_ajustar;
 
 navegar([
   [/^$/, inicio, 'inicio'],
+  [/^consultor$/, consultor, 'consultor'],
   [/^productos$/, productos, 'productos'],
   [/^productos\/nuevo$/, editarProducto, 'productos', mueve],
   [/^productos\/(\d+)$/, producto, 'productos'],
@@ -51,9 +55,11 @@ navegar([
   [/^informes\/([\w-]+)$/, informe, 'informes'],
   [/^mas$/, mas, 'mas'],
   [/^mas\/contactos$/, contactos, 'contactos', mueve],
+  [/^mas\/etiquetas$/, etiquetas, 'etiquetas', mueve],
   [/^mas\/importar$/, importar, 'importar', esAdmin],
   [/^mas\/integraciones$/, integraciones, 'integrar', esAdmin],
   [/^mas\/empresa$/, empresa, 'empresa', esAdmin],
+  [/^mas\/soporte$/, soporte, 'empresa', esAdmin],
   [/^mas\/bodegas$/, bodegas, 'bodegas', esAdmin],
   [/^mas\/usuarios$/, usuarios, 'usuarios', esAdmin],
 ]);

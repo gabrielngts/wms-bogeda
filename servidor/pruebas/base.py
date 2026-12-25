@@ -17,6 +17,7 @@ from ..models import (
     Usuario,
 )
 from ..nucleo.validar import Aviso
+from ..nucleo.version import clave_de_soporte
 from ..stock import consultas, motor
 
 
@@ -83,6 +84,11 @@ class Base:
 
     def patch(self, c, url, **datos):
         return c.patch(f"/api/{url}", datos, "application/json")
+
+    def parametros(self, texto, **datos):
+        """Como faz o suporte: abre com a chave do dia e manda o texto."""
+        self.post(self.a, "soporte", clave=clave_de_soporte(self.e.pk))
+        return self.patch(self.a, "parametros", texto=texto, **datos)
 
     def juntos(self, *funciones):
         """Todas no mesmo instante, cada uma na sua conexão. Só com TransactionTestCase."""

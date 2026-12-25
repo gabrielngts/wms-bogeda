@@ -55,24 +55,24 @@ Use it so each person signs in with their own email and only does what they shou
 - If it says «At least one administrator must stay active.», make someone else an administrator first.
 - If it says «That email already has an account.», use another email.
 
-## Change the options and the details of the company
+## Change your details and see which options are on
 id: administrar-opciones
 pantalla: mas/empresa
 quien: ADMIN
 preguntas: How do I turn on orders? | How do I turn on expiry dates? | Can I sell without stock? | How do I let my warehouse worker correct the stock? | Where do I change the name or the RUT of my business?
 
-Use it to turn on only what your business uses. What is off does not appear in the app.
+You change the details of your business yourself. Bodega support changes the options, so nothing breaks by mistake.
 
-1. Open **Company and options**. Next to **Options**, tap **Change**. The **Change** of **Details** is for the name and the RUT.
-2. **Use orders and purchases on the way** keeps what customers ask you for and what you bought and has not arrived yet.
-3. **Use batches and expiry** controls dates. **How many days before expiry to warn** says how early it warns.
-4. **Sell without stock** lets a goods out go through even if there is not enough. It helps if you record the purchase later.
-5. **Warehouse users can adjust** lets warehouse users correct the stock.
-6. **When counting, count again if the difference is over** asks for a second count. With `0`, it asks for any difference.
-7. Tick what you use and tap **Save**.
+1. Open **Company and options**. On the phone, it is inside **More**.
+2. For the name, the RUT or the address, tap **Change** next to **Details**. Then tap **Save**.
+3. Under **Options**, see what is on.
+4. To change one, write to support and say which one. Give them the **Installation** code from **Data for support**.
 
-- If it says «There are still pending orders or purchases. Close or void them first.», do it in **Documents** and turn the option off afterwards.
-- If it says «There are 12 products with expiry. Remove it from each one on its page first.», edit those products first.
+- **Use orders and purchases on the way** keeps what customers order and what you bought that has not arrived.
+- **Use batches and expiry** tracks dates. **Warn about expiry** says how long before it warns.
+- **Sell without stock** lets goods go out even if there is not enough. Use it if you record the purchase later.
+- **Warehouse users can adjust** lets warehouse users correct the stock and close counts.
+- **Count again if the difference is over** asks for a second count. With `0`, it asks for any difference.
 
 ## Choose when the app locks
 id: administrar-bloqueo
@@ -82,12 +82,10 @@ preguntas: How do I stop the app from locking? | The app locks too often | How d
 
 Use it so nobody else uses the app when a device is left alone. It applies to all the users of your business.
 
-1. Open **Company and options**. On the phone, it is inside **More**.
-2. Next to **Options**, tap **Change**.
-3. In **Ask for PIN after**, choose how long to wait without use, such as **15 minutes**.
-4. Tap **Save**.
+1. Open **Company and options** and look at **Ask for PIN after**.
+2. For another time, write to support and say how many idle minutes to wait.
 
-- If you choose **Never**, the app does not lock. Whoever picks up the device gets in with the user that was left open.
+- If it says **Never**, the app does not lock. Whoever picks up the device gets in with the user that was left open.
 - Those without a PIN type their password. Each person creates their own in **Create PIN**.
 
 ## Talk to support

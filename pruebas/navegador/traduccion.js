@@ -68,7 +68,7 @@ const PROPIO = [
   /^[A-Z0-9]{4}-[A-Z0-9]{4}$/, // instalação
   /^[A-F0-9]{6}$/, // sessão
   /^\d+ de \w+(, \d\d:\d\d)?$/, // data por extenso
-  /^Esc$/, // tecla
+  /^(Esc|(Alt|Ctrl)\+\w+)$/, // tecla
 ];
 const tienePalabras = (texto) => /\p{L}{2}/u.test(texto);
 /** Um resto pode juntar vários dados: «Ferretería Ana · 210 · 14:10». */

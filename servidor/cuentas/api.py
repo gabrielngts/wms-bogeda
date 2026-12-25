@@ -1,15 +1,13 @@
-"""O que o administrador configura: usuários, bodegas e as opções da empresa."""
+"""O que o administrador configura: usuários, bodegas e os dados da empresa. As opções são do suporte: parametros.py."""
 from django.db import transaction
 from django.urls import path
 
-from ..models import Bodega, Documento, Producto, Saldo, Usuario
+from ..models import Bodega, Documento, Saldo, Usuario
 from ..nucleo import rut
 from ..nucleo import validar as v
 from ..nucleo.base import anotar, cambiar, mio, otro_igual, turno, ver
 from ..nucleo.http import admin, ruta
-from ..nucleo.idioma import t
 from ..nucleo.validar import Aviso
-from ..stock.fichas import abiertos
 from . import sesion
 
 # ---------------------------------------------------------------- usuários
@@ -111,24 +109,11 @@ def ver_empresa(request, datos):
 
 @admin
 def cambiar_empresa(request, datos):
+    """Só os dados. As opções aparecem em ver_empresa, mas quem as muda é o suporte."""
     e = request.user.empresa
-    c = v.campos(
+    cambiar(request.user, e, v.campos(
         datos, nombre=(v.texto, "el nombre", 120, True), rut=(rut.leer,), giro=(v.texto, "giro"),
-        direccion=(v.texto, "direccion"), comuna=(v.texto, "comuna"), vende_sin_stock=(v.si_no, "vende_sin_stock"),
-        bodega_ajusta=(v.si_no, "bodega_ajusta"), usa_pedidos=(v.si_no, "usa_pedidos"),
-        usa_lotes=(v.si_no, "usa_lotes"), dias_aviso=(v.entero, "los días"),
-        tolerancia_conteo=(lambda x: v.numero(x or 0, "la tolerancia"),), minutos_bloqueo=(v.entero, "los minutos"))
-    # Desligar esconde as telas: não pode sobrar nada preso atrás delas.
-    if c.get("usa_pedidos") is False and abiertos(e.pk).exists():
-        raise Aviso("Todavía hay pedidos o compras pendientes. Ciérralos o anúlalos primero.", 409)
-    n = Producto.objects.filter(empresa=e, controla_lote=True).count() if c.get("usa_lotes") is False else 0
-    if n:
-        raise Aviso(t("Hay {n} productos con vencimiento. Quítaselo a cada uno en su ficha primero.", n=n), 409)
-    if c.get("dias_aviso", 0) > 365:
-        raise Aviso("El aviso puede ser de hasta 365 días.")
-    if c.get("minutos_bloqueo", 0) > 1440:
-        raise Aviso("El bloqueo puede ser de hasta 1.440 minutos.")
-    cambiar(request.user, e, c)
+        direccion=(v.texto, "direccion"), comuna=(v.texto, "comuna")))
     return ver(e, EMPRESA)
 
 

@@ -113,7 +113,7 @@ def _leer(usuario, datos, p=None):
             raise Aviso(t("Ese SKU es un código de barra de {nombre}.", nombre=ajeno.producto.nombre), 409)
     if "controla_lote" in c and c["controla_lote"] != bool(p and p.controla_lote):
         if c["controla_lote"] and not usuario.empresa.usa_lotes:
-            raise Aviso("Activa los lotes en Empresa y opciones.")
+            raise Aviso("Esta empresa no usa lotes. Los activa el soporte de Bodega.")
         if not c["controla_lote"] and Saldo.objects.filter(producto=p).exclude(lote="").exclude(cantidad=0):
             raise Aviso("Todavía hay lotes con stock. Déjalos en cero antes de quitar el vencimiento.", 409)
     return c

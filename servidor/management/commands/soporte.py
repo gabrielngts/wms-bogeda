@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from servidor.models import Empresa, Registro, Usuario
-from servidor.nucleo.version import instalacion, programa
+from servidor.nucleo.version import clave_de_soporte, instalacion, programa
 
 
 def _hora(d):
@@ -25,6 +25,7 @@ class Command(BaseCommand):
             ingresos = Registro.objects.filter(accion__in=["ingreso", "ingreso_fallido"], empresa=empresa)
             self.stdout.write(f"Instalación {codigo}: {empresa.nombre} (empresa {empresa.pk}), "
                               f"{Usuario.objects.filter(empresa=empresa, activo=True).count()} usuarios activos")
+            self.stdout.write(f"Chave da tela de parâmetros, só hoje: {clave_de_soporte(empresa.pk)}")
         ingresos = list(ingresos.select_related("empresa", "usuario").order_by("-id")[:10])
         if not empresa and not ingresos:
             raise CommandError(f"Nenhuma sessão nem instalação com o código {codigo}.")

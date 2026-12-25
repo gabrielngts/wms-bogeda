@@ -9,9 +9,8 @@ preguntas: ¿Cómo entro a la app? | No puedo entrar | Me dice que la clave est�
 Sirve para abrir la app con tu usuario. Todo lo que registras queda con tu nombre.
 
 1. Abre la dirección de la app. La primera vez necesitas señal.
-2. Si quieres otro idioma, tócalo arriba del formulario.
-3. Escribe tu **Correo** y tu **Clave**. Toca **Ver** para mirar lo que escribiste.
-4. Toca **Entrar**.
+2. Escribe tu **Correo** y tu **Clave**. Toca **Ver** para mirar lo que escribiste.
+3. Toca **Entrar**.
 
 - Si aparece «Correo o clave incorrectos.», revisa los dos. Si sigue igual, pregunta al administrador si tu usuario está activo.
 - Si aparece «Demasiados intentos. Espera 15 minutos.», espera ese tiempo y prueba otra vez.
@@ -70,7 +69,7 @@ La app se bloquea después de un tiempo sin uso. Con un PIN vuelves a entrar con
 - Si olvidaste el PIN, toca **Usar mi clave**. Después crea otro en **Cambiar PIN**.
 - Si aparece «No coincide. Prueba de nuevo.», escríbelo otra vez. Al quinto error entras con tu correo y tu clave.
 - Si aparece «Demasiados intentos. Espera a tener señal.», conéctate a internet y prueba de nuevo.
-- El administrador cambia el tiempo de bloqueo en **Empresa y opciones**, en **Pedir PIN después de**.
+- El administrador ve el tiempo de bloqueo en **Empresa y opciones**. Para cambiarlo, se lo pide al soporte.
 
 ## Cambiar el idioma o los colores
 id: empezar-idioma-colores
@@ -84,7 +83,8 @@ Sirve para leer la app en español, portugués o inglés, y con fondo claro u os
 2. En **Idioma**, elige el tuyo. La app se abre de nuevo en ese idioma.
 3. En **Colores**, elige **Claro**, **Oscuro** o **Como el aparato**.
 
-- El idioma queda también en tu cuenta. Los colores valen solo para ese aparato.
+- El idioma, los colores y la bodega quedan en tu cuenta. Cuando entras en otro aparato, sigues igual.
+- La pantalla para entrar usa el idioma de la última cuenta que entró en ese aparato.
 - Cambia el idioma con señal. Sin señal, uno que nunca usaste en ese aparato puede quedar en español.
 - Los números y los precios siguen siempre el formato de Chile, como `1.234,5`.
 
@@ -100,11 +100,31 @@ Inicio muestra lo que hay que hacer hoy en la bodega que elegiste arriba.
 2. Mira **Para hoy**. Ahí aparecen los pedidos por preparar, las compras por llegar, lo que está por vencer y lo que está por agotarse.
 3. Toca una fila para abrir esa tarea.
 4. Para registrar algo, usa los botones **Entrada**, **Salida** o **Contar**.
-5. Mira **Últimos movimientos** para revisar lo reciente. Toca **Ver todos** para abrir la lista completa.
+5. En **Seguir donde quedaste**, toca lo último que abriste: un producto, un documento o un informe.
+6. Mira **Últimos movimientos** para revisar lo reciente. Toca **Ver todos** para abrir la lista completa.
 
 - Si aparece «Todo al día.», no queda nada pendiente en esa bodega.
 - Si trabajas con más de una bodega, cámbiala arriba para ver las tareas de otra.
 - Si tu permiso es **Solo consulta**, no ves los botones para registrar ni los movimientos.
+
+## Preguntarle al consultor
+id: empezar-consultor
+pantalla: consultor
+quien: ADMIN, BODEGA, CONSULTA
+preguntas: ¿Qué te puedo preguntar? | ¿Cómo uso el consultor? | ¿Qué sabes hacer? | ¿Dónde está la ayuda? | ¿Cómo pregunto algo?
+
+El consultor responde con los datos de tu negocio en este momento, o te muestra los pasos para hacer algo.
+
+1. Abre **Consultor**. En el celular, está arriba y dentro de **Más**.
+2. En **Escribe tu pregunta**, escribe como hablas, como `¿cuánto queda de aceite?`.
+3. Toca **Preguntar**.
+4. Si hay varios productos parecidos, toca el que buscas.
+5. Para seguir con el mismo producto, pregunta solo `¿y dónde está?`.
+
+- De un producto puedes preguntar cuánto queda, dónde está, cuánto cuesta, quién lo movió, cuándo llegó, a quién se lo compras y cuánto te dura.
+- Del negocio puedes preguntar qué comprar, qué vence, cuánto vendiste ayer, qué falta entregar y cuánto perdiste.
+- El consultor no cambia nada. Si no sabe algo o el producto no existe, lo dice.
+- Necesita señal.
 
 ## Instalar la app en el celular
 id: empezar-instalar
@@ -136,5 +156,5 @@ Cada usuario tiene un permiso. La app esconde lo que ese permiso no puede hacer.
 
 - **Administrador**: hace todo. Es el único que ve los costos, cambia precios, importa, crea usuarios y cambia las opciones.
 - **Bodega**: registra entradas, salidas, traslados y conteos. También crea productos, proveedores y clientes.
-- **Bodega** ajusta el stock y cierra conteos solo si el administrador activa **Bodega puede ajustar** en **Empresa y opciones**.
+- **Bodega** ajusta el stock y cierra conteos solo si está activa **Bodega puede ajustar** en **Empresa y opciones**.
 - **Solo consulta**: mira productos, stock e informes. No registra nada.

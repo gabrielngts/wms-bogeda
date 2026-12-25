@@ -156,6 +156,7 @@ Testes: `test_medio_peso_sube`, `test_documento_totales`, `test_kilos_con_decima
 |---|---|
 | O que é de outra empresa responde 404 | `test_t24_otra_empresa_no_existe`, `test_dos_empresas_no_se_ven` |
 | Só o `ADMIN` vê custo, margem e valor | `test_t25_costo_solo_para_admin`, `test_quien_pierde_permiso_pierde_el_costo` |
+| Só o suporte muda uma opção da empresa, com a chave do dia | `test_cuentas.py`, classe dos parâmetros |
 | Sempre resta um administrador ativo | `test_siempre_queda_un_admin` |
 | Um produto com estoque ou em pedido não se desativa | `test_no_se_desactiva_con_stock`, `test_no_se_desactiva_lo_que_esta_pedido` |
 | Um pedido malformado nunca responde 500 | `test_basura_nunca_da_500` |

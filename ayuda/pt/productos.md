@@ -57,6 +57,25 @@ Serve para o leitor reconhecer a unidade, a caixa e qualquer outro código do me
 - Se diz «O código 7800001000019 já é de Óleo.», tire-o primeiro desse produto.
 - Se diz «Revise quantas unidades traz cada código.», escreva um número maior que zero.
 
+## Imprimir etiquetas com código de barras
+id: productos-etiquetas
+pantalla: mas/etiquetas
+quien: ADMIN, BODEGA
+preguntas: Como imprimo etiquetas? | Como faço o código de barras de um produto que não traz? | Que impressora de etiquetas serve? | Posso pôr o preço na etiqueta? | Como etiqueto tudo o que chegou?
+
+Serve para colar em cada produto uma etiqueta que o seu leitor entende, com o nome e o preço.
+
+1. Abra **Etiquetas**. No celular, fica dentro de **Mais**.
+2. Leia ou busque cada produto. Com os botões de menos e mais você diz quantas quer.
+3. Em **Tamanho**, escolha o rolo da sua impressora ou a **Folha carta com 30 etiquetas de 67 × 25 mm**.
+4. Marque **Com o preço** se o quer na etiqueta.
+5. Olhe **Assim ficam** e toque em **Imprimir**.
+6. Na janela que abre, escolha a impressora, escala 100 % e sem margens.
+
+- Se o produto não tem código de barras, a etiqueta usa o SKU dele. O seu leitor entende igual.
+- Para etiquetar o que chegou, abra essa entrada em **Documentos** e toque em **Imprimir etiquetas**.
+- Se diz «O código não cabe ou tem letras que um leitor não entende. Sai sem barras.», escolha um tamanho maior ou ponha um código mais curto.
+
 ## Pôr o mínimo, o máximo e a localização
 id: productos-minimo
 pantalla: productos
@@ -108,7 +127,7 @@ Serve para deixar no app a quantidade que há de verdade, com o motivo.
 5. Em **Por quê?**, marque o motivo.
 6. Toque em **Deixar em …**.
 
-- Se você não vê a opção, o seu usuário não pode ajustar. O administrador permite com **O perfil Depósito pode ajustar**, em **Empresa e opções**.
+- Se você não vê a opção, o seu usuário não pode ajustar. Quem permite é a opção **O perfil Depósito pode ajustar**, que o suporte liga.
 - Se diz «O estoque de Óleo mudou de 10 para 8 enquanto você ajustava. Revise e confirme de novo.», alguém acabou de registrar algo. Confira a quantidade e confirme.
 - Para corrigir muitos produtos, faça uma contagem em **Contar**.
 - Sem sinal não dá para ajustar. Espere o sinal voltar.
@@ -137,7 +156,7 @@ preguntas: Como controlo a data de vencimento? | Como faço para avisar o que es
 
 Serve para anotar a data de cada lote. Ao vender, o app tira primeiro o que vence antes.
 
-1. O administrador liga **Usar lotes e vencimento** em **Empresa e opções**.
+1. Peça ao suporte que ligue **Usar lotes e vencimento**. Faz-se uma só vez.
 2. Abra **Produtos**, toque no produto e toque em **Editar**.
 3. Marque **Tem vencimento** e toque em **Salvar**.
 4. Ao registrar uma entrada, escreva o **Lote nº** ou a data em **Vence**. Basta um, mas sem data não há aviso.

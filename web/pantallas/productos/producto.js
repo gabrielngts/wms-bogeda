@@ -46,6 +46,7 @@ export async function producto({ arg }) {
       h('div.lista', null, [aqui, ...otras].map((s) => lugar(p, s, s === aqui)))),
     h('section', null, h('div.lista', null,
       filaQueSigue({ href: `#/productos/${p.id}/historial` }, t('Historial de movimientos')),
+      registra && filaQueSigue({ href: '#/mas/etiquetas?agregar=' + p.id }, t('Imprimir etiquetas')),
       registra && danados && filaQueSigue({ href: `#/traslado?agregar=${p.id}${varias ? '' : `&a=${danados.id}`}` },
         varias ? t('Mover a otra bodega') : t('Mover a {nombre}: ya no se puede vender', { nombre: danados.nombre })),
       estado.empresa.puede_ajustar && filaQueSigue({ href: `#/productos/${p.id}/ajustar` }, t('Ajustar: la cantidad no calza con la real')),

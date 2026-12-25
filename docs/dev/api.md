@@ -22,7 +22,7 @@ Um erro esperado é uma exceção `Aviso(texto, estado, codigo, **datos)` de `nu
 |---|---|---|
 | 400 | vazio, `motivo`, `cliente`, `misma_bodega` | Dado que falta ou que não serve |
 | 401 | `entrar`, `otro` | Sem sessão, ou outra pessoa entrou neste navegador |
-| 403 | vazio, `csrf` | Sem permissão, ou página velha |
+| 403 | vazio, `csrf`, `soporte` | Sem permissão, página velha, ou falta a chave do suporte |
 | 404 | vazio, `codigo_nuevo` | Não existe, ou é de outra empresa |
 | 409 | `sin_stock`, `cambio`, `vencido`, `repetida`, `faltan`, `contado`, `recontar`, `no_contados` | A pessoa precisa decidir ou corrigir |
 | 409 | `ya_guardado`, `anulado`, `conteo_abierto`, `conteo_cerrado`, `repetido`, `codigo_ajeno`, `choque` | Já existe ou já mudou. `choque`: o banco recusou dois pedidos iguais ao mesmo tempo |
@@ -39,12 +39,14 @@ Todos começam com `/api/`. «Todos» é qualquer papel com sessão. «Movem» �
 | Método | Endereço | Papel | Para que serve |
 |---|---|---|---|
 | GET | `yo` | Aberto | Quem entrou, a empresa e as opções |
-| PATCH | `yo` | Todos | Mudar o próprio idioma, PIN ou senha |
+| PATCH | `yo` | Todos | Mudar o próprio idioma, PIN ou senha, ou guardar `recuerdo`: cores, bodega, filtros e o último que abriu |
 | POST | `entrar`, `salir`, `cuenta` | Aberto | Entrar, sair, criar empresa |
 | POST | `desbloquear` | Todos | PIN ou senha depois da inatividade |
 | GET, POST | `usuarios`, `bodegas` | `ADMIN` | Listar e criar |
 | PATCH | `usuarios/<id>`, `bodegas/<id>` | `ADMIN` | Mudar ou desativar. Num usuário, também o papel e a senha |
-| GET, PATCH | `empresa` | `ADMIN` | Dados e opções |
+| GET, PATCH | `empresa` | `ADMIN` | Ver dados e opções. Só os dados mudam por aqui |
+| POST | `soporte` | `ADMIN` | Abrir os parâmetros nesta sessão, por 30 minutos, com a chave do dia |
+| GET, PATCH | `parametros` | `ADMIN`, com a chave | O texto dos parâmetros. Com `probar`, só diz o que mudaria |
 
 ### Produtos e contatos (`catalogo`)
 
@@ -83,13 +85,14 @@ Todos começam com `/api/`. «Todos» é qualquer papel com sessão. «Movem» �
 | POST | `conteos/<id>/cerrar` | Quem pode ajustar | Fechar e ajustar o saldo |
 | POST | `conteos/<id>/descartar` | Quem abriu, ou `ADMIN` | Descartar |
 | GET | `pasillos` | Todos | Corredores de uma bodega |
-| POST | `importar` | `ADMIN` | Ler uma planilha. Só grava com `importar: true` |
+| POST | `importar` | `ADMIN` | Ler uma planilha. Só grava com `importar: true`. O tipo `comparar` nunca grava |
 | GET | `planilla/<tipo>.xlsx` | Sem sessão | Planilha de exemplo. Não tem dados de ninguém |
 | GET | `informes` | Todos | Os informes que a pessoa pode ver |
 | GET | `informes/<clave>` | Todos | O resultado, até 1.000 linhas |
 | GET | `informes/<clave>.<formato>` | Todos | Arquivo `xlsx`, `csv` ou `txt`, até 20.000 linhas |
 | POST | `informes` | Movem | Guardar um próprio |
 | PATCH, DELETE | `informes/<clave>` | Movem | Mudar ou apagar um próprio |
+| GET | `consultor` | Todos | Responder a pergunta `q`. `antes` e `producto` dizem de que se falava. Sem `q`, com o que começar |
 | GET | `inicio` | Todos | Tela inicial |
 | GET | `sync` | Todos | O que mudou desde `desde`. Não conta como atividade |
 | GET, POST | `llaves` | `ADMIN` | Listar e criar chaves |
