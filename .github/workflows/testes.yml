@@ -1,0 +1,47 @@
+# Em cada envio: os testes do servidor e uma instalação de verdade num Ubuntu vazio. Se algo falha, o GitHub manda um e-mail.
+name: Testes
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: testes, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+
+jobs:
+  servidor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: prueba }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:prueba@127.0.0.1:5432/postgres
+      CLAVE_SECRETA: solo-para-probar
+      DESARROLLO: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -q -r requirements.txt ruff
+      - run: ruff check servidor --select E4,E7,E9,F
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test
+
+  instalacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Instalar e usar cada comando
+        run: sudo CI=true bash pruebas/servidor.sh 2>&1 | tee saida.txt
+      - name: O que deu
+        if: always()
+        run: |
+          nivel=notice; [ "${{ job.status }}" = success ] || nivel=error
+          { grep -E '^(ok|FALHA|nota)' saida.txt; [ $nivel = notice ] || tail -n 40 saida.txt; } > resumo.txt || true
+          echo "::$nivel title=Instalação::$(tail -c 3500 resumo.txt | sed -z 's/%/%25/g; s/\n/%0A/g')"

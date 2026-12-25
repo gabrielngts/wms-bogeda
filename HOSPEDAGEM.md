@@ -39,7 +39,20 @@ Se a página não abrir na hora, espere um minuto: o certificado está sendo emi
 
 Deu errado? Anote o aparelho, a versão do Android ou iPhone e o que apareceu na tela.
 
-## 4. Fechar o código
+## 4. Ligar o aviso
+
+O servidor manda um sinal a cada 10 minutos, enquanto está tudo bem. Quando o sinal para, um serviço de fora manda um e-mail para você. Funciona até com a máquina desligada.
+
+1. Crie uma conta grátis em [healthchecks.io](https://healthchecks.io).
+2. Crie um *check* com *Period* de 10 minutos e *Grace Time* de 20 minutos.
+3. Copie o endereço que ele mostra, do tipo `https://hc-ping.com/...`.
+4. No servidor: `bodega aviso ENDEREÇO`.
+
+O sinal para em três casos: o servidor caiu, o app não responde com HTTPS, ou não há backup testado das últimas 26 horas. Para saber qual, rode `bodega estado`.
+
+Serve qualquer serviço que avise quando um endereço deixa de ser chamado. Esse endereço não leva nenhum dado do cliente.
+
+## 5. Fechar o código
 
 O repositório público deixa qualquer um copiar o que você quer vender. Para fechar sem o servidor perder as atualizações:
 
@@ -74,13 +87,14 @@ Antes do primeiro cliente, use um domínio seu:
 
 | Comando | Faz |
 |---|---|
-| `bodega estado` | O que está ligado, disco, memória e último backup |
+| `bodega estado` | O que está ligado, disco, memória, último backup e o que está mal |
 | `bodega atualizar` | Backup, baixa o código novo do GitHub e religa. O app fica fora do ar alguns segundos |
 | `bodega backup` | Backup agora |
 | `bodega restaurar respaldos/ARQUIVO` | Volta tudo para aquele backup. O que havia antes fica guardado noutro banco |
 | `bodega senha CORREO` | Troca a senha de um usuário |
 | `bodega soporte CODIGO` | De quem é o código do rodapé do app: empresa, pessoa, hora e versão. Com o da instalação, mostra a chave do dia para mudar os parâmetros |
 | `bodega contacto TELEFONE` | Põe no app como o cliente fala com você: telefone, e-mail ou endereço |
+| `bodega aviso ENDEREÇO` | Liga o e-mail de quando o servidor cai ou um backup falha |
 | `bodega registro` | Últimas mensagens e erros |
 
 Toda madrugada o servidor faz um backup, restaura num banco à parte e confere se o saldo bate com os movimentos. Só então o backup conta como bom. Guarda os 14 últimos em `/opt/bodega/respaldos`. O resultado fica em `/var/log/bodega.log`.
@@ -90,5 +104,3 @@ Para levar um backup para o seu PC, no PowerShell:
 ```
 scp "root@IP-DO-SERVIDOR:/opt/bodega/respaldos/*.dump" .
 ```
-
-**Ninguém avisa se o servidor cair ou se um backup falhar.** Por enquanto, olhe `bodega estado` uma vez por semana.

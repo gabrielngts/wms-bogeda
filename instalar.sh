@@ -50,7 +50,12 @@ FIM
   chmod +x bodega.sh
   ln -sf $PASTA/bodega.sh /usr/local/bin/bodega
   # Toda noite, às 8 de Londres (4 ou 5 de Santiago): backup, teste de restauração e conferência do saldo.
-  printf 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n0 8 * * * root bodega noite >> /var/log/bodega.log 2>&1\n' > /etc/cron.d/bodega
+  # A cada 10 minutos: o sinal de que está tudo bem, para quem ligou «bodega aviso».
+  cat > /etc/cron.d/bodega <<FIM
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 8 * * * root bodega noite >> /var/log/bodega.log 2>&1
+*/10 * * * * root bodega pulso >> /var/log/bodega.log 2>&1
+FIM
 
   echo "== 4/4 Ligar (uns minutos na primeira vez)"
   bodega ligar

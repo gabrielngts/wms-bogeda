@@ -35,6 +35,18 @@ backup() {
   echo "Backup testado: $PWD/$f ($(du -h "$f" | cut -f1))"
 }
 
+# Diz o que está mal. O app responde pelo endereço do cliente, com HTTPS, e o último backup testado é de hoje ou de ontem.
+tudo_bem() {
+  local d; d=$(valor DOMINIO)
+  curl -fsS -m 20 --retry 2 -o /dev/null "https://$d/api/yo" || { echo "$(date '+%F %T') O app não responde em https://$d"; return 1; }
+  [ -n "$(find respaldos -name 'bodega-*.dump' -mmin -1560 2>/dev/null)" ] || { echo "$(date '+%F %T') Não há backup testado das últimas 26 horas"; return 1; }
+}
+# A cada 10 minutos. Só chama o endereço do aviso se está tudo bem: o silêncio é que dispara o e-mail, até com a máquina desligada.
+pulso() {
+  local a; a=$(valor AVISO || true)
+  [ -z "$a" ] || { tudo_bem && curl -fsS -m 20 --retry 2 -o /dev/null "$a"; }
+}
+
 case "${1:-ajuda}" in
   ligar) ligar; echo "No ar: https://$(valor DOMINIO)" ;;
   atualizar)
@@ -75,6 +87,12 @@ case "${1:-ajuda}" in
   contacto)
     [[ ${2:?Falta o contacto. Exemplo: bodega contacto +56912345678} =~ ^[[:alnum:]@.+:/_-]+$ ]] || { echo "Só um telefone, um correio ou um endereço, sem espaços."; exit 1; }
     poner SOPORTE "$2"; ligar; echo "O app já mostra: $2" ;;
+  pulso) pulso ;;
+  aviso)
+    [[ ${2:?Falta o endereço que recebe o aviso. Exemplo: bodega aviso https://hc-ping.com/CODIGO} =~ ^https://[[:alnum:]./_~?=%-]+$ ]] || { echo "Só um endereço https://, sem espaços."; exit 1; }
+    poner AVISO "$2"
+    [ -n "$(ls respaldos/bodega-*.dump 2>/dev/null)" ] || backup
+    pulso; echo "Aviso ligado. Se o servidor cair ou um backup falhar, quem recebe esse endereço avisa você." ;;
   chave)
     # Para o repositório privado: o servidor lê o código com uma chave só dele.
     [ -f /root/.ssh/bodega ] || { mkdir -p /root/.ssh; chmod 700 /root/.ssh; ssh-keygen -qt ed25519 -N '' -C servidor-bodega -f /root/.ssh/bodega; }
@@ -85,10 +103,12 @@ case "${1:-ajuda}" in
   estado)
     dc ps --format 'table {{.Service}}\t{{.Status}}'
     echo; df -h / | tail -1 | awk '{print "Disco livre: " $4}'; free -m | awk '/Mem/ {print "Memória livre: " $7 " MB"}'
-    echo "Último backup: $(ls -1 respaldos/*.dump 2>/dev/null | tail -1 || true)" ;;
+    echo "Último backup: $(ls -1 respaldos/*.dump 2>/dev/null | tail -1 || true)"
+    grep -q '^AVISO=.' .env && echo "Aviso: ligado" || echo "Aviso: desligado. Ligue com «bodega aviso»"
+    tudo_bem && echo "Tudo bem." ;;
   registro) dc logs --tail "${2:-100}" app caddy ;;
   *) cat <<FIM
-bodega estado               o que está ligado, disco, memória e último backup
+bodega estado               o que está ligado, disco, memória, último backup e o que está mal
 bodega atualizar            backup, baixa o código novo e religa
 bodega backup               faz um backup agora e testa a restauração
 bodega restaurar ARQUIVO    volta os dados para um backup
@@ -99,6 +119,7 @@ bodega senha CORREO         troca a senha de um usuário
 bodega soporte CODIGO       de quem é o código do rodapé: empresa, pessoa, hora e versão.
                             Com o da instalação, dá também a chave de hoje para a tela de parâmetros
 bodega contacto TELEFONE    como o cliente fala com o suporte (telefone, correio ou endereço)
+bodega aviso ENDEREÇO       manda um e-mail se o servidor cair ou um backup falhar (veja HOSPEDAGEM.md)
 bodega chave                deixa o servidor ler o repositório privado
 bodega registro             últimas mensagens de erro
 FIM

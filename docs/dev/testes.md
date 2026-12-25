@@ -67,6 +67,19 @@ As peças comuns estão em `servidor/pruebas/base.py`.
 Os comandos de `manage.py` levam o mesmo prefixo da primeira tabela.
 O ruff não está em `requirements.txt`, porque o app não precisa dele. Instale-o à parte: `pip install ruff`.
 
+## No GitHub
+
+Cada envio para `main` roda `.github/workflows/testes.yml`, com duas partes. Se uma falha, o GitHub manda um e-mail a quem enviou.
+
+| Parte | O que faz |
+|---|---|
+| `servidor` | Ruff, migrações e todos os testes do servidor, com um PostgreSQL limpo |
+| `instalacao` | `pruebas/servidor.sh`: num Ubuntu vazio, roda `instalar.sh`, usa cada comando `bodega`, derruba o app, restaura um backup e muda de domínio |
+
+CUIDADO: não rode `pruebas/servidor.sh` no seu PC nem num servidor em uso. Ele apaga o Docker da máquina.
+
+NOTA: com o repositório privado, o GitHub conta os minutos. O plano grátis dá 2.000 por mês e cada envio gasta uns 10.
+
 ## Antes de publicar
 
 1. Rode todos os testes.

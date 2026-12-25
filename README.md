@@ -185,7 +185,7 @@ servidor/   nucleo, stock, conteo, catalogo, importar, informes, consultor, cuen
 web/        base, local, lector, marco, pantallas
 ayuda/      a ajuda de quem usa
 docs/dev/   a documentação de quem programa
-pruebas/    os roteiros que abrem o app num navegador
+pruebas/    os roteiros que abrem o app num navegador, e o que instala num servidor vazio
 bodega.sh, instalar.sh, compose.yml, Dockerfile, Caddyfile   o servidor de produção
 ```
 
