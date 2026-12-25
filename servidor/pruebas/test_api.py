@@ -1,381 +1,34 @@
-"""Os testes do servidor. Os números T são os do arquivo 3 do projeto.
-
-    python manage.py test servidor.pruebas
-"""
+"""Sessão, permissões, e o que um pedido errado recebe."""
 import io
-import threading
+import json
 import uuid
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.db import connection, connections, transaction
-from django.db.utils import DatabaseError
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.db import connection, transaction
+from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from . import listas, motor, rut
-from .models import (
-    Bodega, Codigo, Contacto, Documento, Empresa, Intento, Movimiento, Producto, ProductoBodega,
-    Registro, Saldo, Usuario,
+from ..importar.productos import refrescar_estadisticas
+from ..models import (
+    Bodega,
+    Codigo,
+    Contacto,
+    Documento,
+    Empresa,
+    Intento,
+    Producto,
+    ProductoBodega,
+    Registro,
+    Saldo,
+    Usuario,
 )
-from .validar import Aviso, bonito
-
-
-class Base:
-    """Uma empresa com admin, bodeguero e consulta, duas bodegas e a de danificados."""
-
-    def preparar(self):
-        self.e = Empresa.objects.create(nombre="Ferretería Ana")
-        self.admin = self.usuario("ana@x.cl", "ADMIN")
-        self.luis = self.usuario("luis@x.cl", "BODEGA")
-        self.eva = self.usuario("eva@x.cl", "CONSULTA")
-        self.central = Bodega.objects.create(empresa=self.e, nombre="Central")
-        self.local = Bodega.objects.create(empresa=self.e, nombre="Local")
-        self.danados = Bodega.objects.create(empresa=self.e, nombre="Dañados", tipo="DANADOS")
-        self.p = self.producto("ACE", "Aceite 1 L", precio=1990)
-
-    def usuario(self, email, rol, empresa=None):
-        u = Usuario(empresa=empresa or self.e, nombre=email.split("@")[0].title(), email=email, rol=rol)
-        u.password = "!"
-        u.save()
-        return u
-
-    def producto(self, sku, nombre, **extra):
-        return Producto.objects.create(empresa=self.e, sku=sku, nombre=nombre, **extra)
-
-    def doc(self, tipo, motivo, *lineas, quien=None, uid=None, **extra):
-        return motor.registrar(quien or self.admin, {
-            "uid": str(uid or uuid.uuid4()), "tipo": tipo, "motivo": motivo,
-            "bodega": self.central.pk, "lineas": list(lineas), **extra,
-        })[0]
-
-    def entra(self, n, costo=1000, p=None, **extra):
-        linea = {"producto": (p or self.p).pk, "cantidad": n, "costo": costo}
-        linea.update(extra.pop("linea", {}))
-        return self.doc("ENTRADA", "COMPRA", linea, **extra)
-
-    def sale(self, n, p=None, motivo="VENTA", **extra):
-        return self.doc("SALIDA", motivo, {"producto": (p or self.p).pk, "cantidad": n}, **extra)
-
-    def saldo(self, p=None, bodega=None):
-        return sum(s.cantidad for s in Saldo.objects.filter(
-            producto=p or self.p, bodega=bodega or self.central))
-
-    def costo(self):
-        self.p.refresh_from_db()
-        return self.p.costo
-
-    def cliente(self, usuario):
-        c = Client()
-        c.force_login(usuario)
-        s = c.session
-        s["visto"] = timezone.now().timestamp()
-        s.save()
-        return c
-
-
-class Motor(Base, TestCase):
-    def setUp(self):
-        self.preparar()
-
-    def tearDown(self):
-        # T30: depois de cada teste, o saldo é a soma dos movimentos.
-        self.assertEqual(listas.auditoria(), [])
-
-    def falla(self, texto, f, *a, **k):
-        antes = (Documento.objects.count(), Movimiento.objects.count(), self.saldo())
-        with self.assertRaises(Aviso) as c, transaction.atomic():
-            f(*a, **k)
-        self.assertIn(texto, c.exception.texto)
-        self.assertEqual(antes, (Documento.objects.count(), Movimiento.objects.count(), self.saldo()))
-        return c.exception
-
-    def test_t01_t02_costo_promedio(self):
-        self.entra(10, 1000)
-        self.entra(30, 1200)
-        self.assertEqual(self.costo(), 1150)
-        self.sale(5)
-        self.assertEqual((self.saldo(), self.costo()), (35, 1150))
-
-    def test_t03_no_alcanza(self):
-        self.entra(3)
-        self.falla("Solo quedan 3 de Aceite 1 L.", self.sale, 5)
-
-    def test_t03_dice_donde_hay(self):
-        self.entra(3)
-        self.entra(8, bodega=self.local.pk)
-        self.falla("Tienes 8 en Local.", self.sale, 5)
-
-    def test_t03_todo_o_nada(self):
-        self.entra(10)
-        otro = self.producto("CLO", "Cloro 5 L")
-        self.falla("No queda Cloro 5 L en Central.", self.doc, "SALIDA", "VENTA",
-                   {"producto": self.p.pk, "cantidad": 2}, {"producto": otro.pk, "cantidad": 1})
-        self.assertEqual(self.saldo(), 10)
-
-    def test_t04_sin_senal_entra_y_se_revisa(self):
-        self.entra(3)
-        d = self.sale(5, sin_senal=True)
-        self.assertEqual((self.saldo(), d.revisar), (-2, True))
-        self.entra(10, 1200)
-        self.assertEqual((self.saldo(), self.costo()), (8, 1200))
-
-    def test_vender_sin_stock_es_una_opcion(self):
-        Empresa.objects.update(vende_sin_stock=True)
-        d = self.sale(2)
-        self.assertEqual((self.saldo(), d.revisar), (-2, False))
-
-    def test_t05_mismo_uid(self):
-        uid = uuid.uuid4()
-        a = self.entra(10, uid=uid)
-        b = self.entra(10, uid=uid)
-        self.assertEqual((a.pk, self.saldo()), (b.pk, 10))
-
-    def test_mismo_uid_con_otra_lista_avisa(self):
-        uid = uuid.uuid4()
-        self.entra(10, 1000, uid=uid)
-        e = self.falla("Esto ya quedó guardado como Entrada 1", self.entra, 12, 1000, uid=uid)
-        self.assertEqual(e.codigo, "ya_guardado")
-        self.falla("sin tus últimos cambios", self.entra, 10, 1100, uid=uid)
-
-    def test_t07_sale_primero_lo_que_vence_primero(self):
-        y = self.producto("YOG", "Yogur", controla_lote=True)
-        hoy = timezone.localdate()
-        self.entra(20, 300, y, linea={"lote": "B", "vencimiento": str(hoy + timedelta(90))})
-        self.entra(4, 300, y, linea={"lote": "A", "vencimiento": str(hoy + timedelta(10))})
-        d = self.sale(6, y)
-        self.assertEqual({m.lote: m.cantidad for m in d.movimientos.all()}, {"A": -4, "B": -2})
-
-    def test_t29_lote_vencido_no_se_vende(self):
-        y = self.producto("YOG", "Yogur", controla_lote=True)
-        hoy = timezone.localdate()
-        self.entra(5, 300, y, linea={"lote": "V", "vencimiento": str(hoy + timedelta(1))})
-        Saldo.objects.filter(lote="V").update(vencimiento=hoy - timedelta(1))  # venceu na prateleira
-        self.entra(2, 300, y, linea={"lote": "N", "vencimiento": str(hoy + timedelta(9))})
-        self.falla("Solo quedan 2 de Yogur.", self.sale, 3, y)
-        fila = next(s for s in listas.stock(self.e.pk, y.pk) if s["bodega"] == self.central.pk)
-        self.assertEqual((fila["fisico"], fila["vencido"], fila["disponible"]), (7, 5, 2))
-        self.sale(5, y, motivo="MERMA")
-        self.assertEqual(self.saldo(y), 2)
-
-    def test_lote_con_otro_vencimiento(self):
-        y = self.producto("YOG", "Yogur", controla_lote=True)
-        self.entra(5, 300, y, linea={"lote": "A", "vencimiento": "2027-01-10"})
-        self.falla("ya existe con otro vencimiento", self.entra, 5, 300, y,
-                   linea={"lote": "A", "vencimiento": "2027-02-10"})
-        self.falla("Falta el lote", self.entra, 5, 300, y)
-
-    def test_t16_anular_venta(self):
-        self.entra(10)
-        d = self.sale(4)
-        motor.anular(self.admin, d.pk)
-        d.refresh_from_db()
-        self.assertEqual((self.saldo(), d.estado), (10, "ANULADO"))
-        inverso = d.derivados.get()
-        self.assertEqual((inverso.motivo, inverso.movimientos.get().cantidad), ("ANULACION", 4))
-        motor.anular(self.admin, d.pk)
-        self.assertEqual(self.saldo(), 10)
-
-    def test_t17_anular_compra_ya_vendida(self):
-        d = self.entra(10)
-        self.sale(7)
-        self.falla("ya salieron 7 de estas 10", motor.anular, self.admin, d.pk)
-
-    def test_anular_compra_rehace_el_costo(self):
-        self.entra(10, 1000)
-        d = self.entra(30, 1200)
-        self.sale(5)
-        motor.anular(self.admin, d.pk)
-        self.assertEqual((self.saldo(), self.costo()), (5, 1000))
-
-    def test_anular_ajuste(self):
-        self.entra(20)
-        d = self.ajuste(18, 20)
-        self.assertEqual(self.saldo(), 18)
-        motor.anular(self.admin, d.pk)
-        self.assertEqual(self.saldo(), 20)
-
-    def test_no_se_anula_una_anulacion(self):
-        self.entra(10)
-        d = self.sale(4)
-        motor.anular(self.admin, d.pk)
-        self.falla("no se puede anular", motor.anular, self.admin, d.derivados.get().pk)
-
-    def test_bodega_solo_anula_lo_suyo_de_hoy(self):
-        suyo, ajeno = self.entra(10, quien=self.luis), self.entra(1)
-        self.falla("Solo puedes anular lo que registraste hoy", motor.anular, self.luis, ajeno.pk)
-        Documento.objects.filter(pk=suyo.pk).update(cerrado=timezone.now() - timedelta(days=1))
-        self.falla("Solo puedes anular lo que registraste hoy", motor.anular, self.luis, suyo.pk)
-        otro = self.entra(2, quien=self.luis)
-        motor.anular(self.luis, otro.pk)
-        self.assertEqual(self.saldo(), 11)
-
-    def devuelve(self, d, n, uid=None):
-        return motor.devolver(self.admin, d.pk, {
-            "uid": str(uid or uuid.uuid4()), "lineas": [{"producto": self.p.pk, "cantidad": n}]})[0]
-
-    def test_t18_devolver(self):
-        self.entra(10, 1000)
-        d = self.sale(5)
-        self.entra(5, 2000)
-        r = self.devuelve(d, 2)
-        self.assertEqual((self.saldo(), r.movimientos.get().costo), (12, 1000))
-
-    def test_t19_devolver_de_mas(self):
-        self.entra(10)
-        d = self.sale(5)
-        self.falla("solo se pueden devolver 5", self.devuelve, d, 6)
-        self.devuelve(d, 3)
-        self.falla("solo se pueden devolver 2", self.devuelve, d, 3)
-
-    def test_devolver_dos_veces_el_mismo_uid(self):
-        self.entra(10)
-        d, uid = self.sale(5), uuid.uuid4()
-        self.devuelve(d, 2, uid)
-        self.devuelve(d, 2, uid)
-        self.assertEqual(self.saldo(), 7)
-
-    def test_devolucion_vuelve_a_su_lote(self):
-        y = self.producto("YOG", "Yogur", controla_lote=True)
-        self.entra(4, 300, y, linea={"lote": "A", "vencimiento": "2099-01-10"})
-        self.entra(20, 300, y, linea={"lote": "B", "vencimiento": "2099-02-10"})
-        d = self.sale(6, y)
-        r = motor.devolver(self.admin, d.pk, {
-            "uid": str(uuid.uuid4()), "lineas": [{"producto": y.pk, "cantidad": 3}]})[0]
-        self.assertEqual({m.lote: m.cantidad for m in r.movimientos.all()}, {"B": 2, "A": 1})
-
-    def test_venta_con_devolucion_no_se_anula(self):
-        self.entra(10)
-        d = self.sale(5)
-        r = self.devuelve(d, 2)
-        self.falla("Anula primero la devolución", motor.anular, self.admin, d.pk)
-        motor.anular(self.admin, r.pk)
-        motor.anular(self.admin, d.pk)
-        self.assertEqual(self.saldo(), 10)
-
-    def ajuste(self, hecha, sistema, motivo="PERDIDA", **extra):
-        return self.doc("AJUSTE", motivo,
-                        {"producto": self.p.pk, "hecha": hecha, "sistema": sistema}, **extra)
-
-    def test_t22_ajuste_sin_motivo(self):
-        self.entra(20)
-        self.falla("Falta el motivo", self.ajuste, 18, 20, motivo="")
-        self.falla("Escribe el motivo", self.ajuste, 18, 20, motivo="OTRO")
-        self.ajuste(18, 20, motivo="OTRO", nota="regalo")
-        self.assertEqual(self.saldo(), 18)
-
-    def test_t23_bodega_no_ajusta_sin_permiso(self):
-        self.entra(20)
-        self.falla("Solo el administrador puede ajustar", self.ajuste, 18, 20, quien=self.luis)
-        Empresa.objects.update(bodega_ajusta=True)
-        self.luis.refresh_from_db()
-        self.ajuste(18, 20, quien=self.luis)
-        self.assertEqual(self.saldo(), 18)
-
-    def test_ajuste_si_el_stock_cambio(self):
-        self.entra(20)
-        self.sale(3)
-        e = self.falla("cambió de 20 a 17", self.ajuste, 18, 20)
-        self.assertEqual(e.datos["sistema"], 17)
-        self.falla("No hay nada que ajustar", self.ajuste, 17, 17)
-
-    def test_t26_el_banco_protege_el_movimiento(self):
-        self.entra(10)
-        for sql in ("update movimiento set cantidad = 1", "delete from movimiento"):
-            with self.assertRaises(DatabaseError) as c, transaction.atomic(), connection.cursor() as cur:
-                cur.execute(sql)
-            self.assertIn("no se edita ni se borra", str(c.exception))
-
-    def test_factura_repetida(self):
-        prov = Contacto.objects.create(empresa=self.e, nombre="Sur", es_proveedor=True)
-        self.entra(10, contacto=prov.pk, externo="45821")
-        self.falla("Ya registraste la factura 45821 de Sur", self.entra, 10, contacto=prov.pk, externo="45821")
-        self.entra(10, contacto=prov.pk, externo="45821", confirmar=True)
-        self.assertEqual(self.saldo(), 20)
-
-    def test_entradas_malas(self):
-        for n in (0, -1, "abc", None, True, float("nan"), "1e30", 1.5, "", [], 0.0001):
-            with self.subTest(n=n), self.assertRaises(Aviso), transaction.atomic():
-                self.entra(n)
-        for extra in ({"lineas": []}, {"lineas": "x"}, {"lineas": [1]}, {"uid": "x"}, {"tipo": "CONTEO"},
-                      {"bodega": None}, {"bodega": 10**30}, {"motivo": "VENTA"}, {"nota": 5}):
-            datos = {"uid": str(uuid.uuid4()), "tipo": "ENTRADA", "motivo": "COMPRA",
-                     "bodega": self.central.pk, "lineas": [{"producto": self.p.pk, "cantidad": 1}]}
-            with self.subTest(extra=extra), self.assertRaises(Aviso), transaction.atomic():
-                motor.registrar(self.admin, datos | extra)
-        self.assertEqual(self.saldo(), 0)
-
-    def test_producto_repetido_y_desactivado(self):
-        linea = {"producto": self.p.pk, "cantidad": 1}
-        self.falla("está dos veces", self.doc, "ENTRADA", "COMPRA", linea, linea)
-        Producto.objects.update(activo=False)
-        self.falla("está desactivado", self.entra, 1)
-
-    def test_kilos_con_decimales(self):
-        k = self.producto("CLA", "Clavos", unidad="KG")
-        self.entra("2.5", 1000, k)
-        self.sale(0.75, k)
-        self.assertEqual(self.saldo(k), Decimal("1.75"))
-
-    def test_precio_lo_cambia_solo_el_admin(self):
-        self.entra(10)
-        linea = {"producto": self.p.pk, "cantidad": 1, "precio": 100}
-        self.assertEqual(self.doc("SALIDA", "VENTA", linea).lineas.get().precio, 100)
-        self.assertEqual(self.doc("SALIDA", "VENTA", linea, quien=self.luis).lineas.get().precio, 1990)
-
-    def test_numeros_seguidos(self):
-        self.assertEqual([self.entra(1).numero for _ in range(3)], [1, 2, 3])
-        self.assertEqual(self.sale(1).numero, 1)
-
-    def test_no_se_vende_desde_danados(self):
-        self.falla("no se usa para esto", self.entra, 1, bodega=self.danados.pk)
-
-    def test_fecha_solo_sin_senal(self):
-        ayer = timezone.now() - timedelta(days=1)
-        self.assertGreater(self.entra(1, fecha=ayer.isoformat()).fecha, ayer + timedelta(hours=23))
-        self.assertEqual(self.entra(1, fecha=ayer.isoformat(), sin_senal=True).fecha, ayer)
-
-
-class Simultaneo(Base, TransactionTestCase):
-    def setUp(self):
-        self.preparar()
-
-    def juntos(self, *funciones):
-        barrera, salida = threading.Barrier(len(funciones)), [None] * len(funciones)
-
-        def correr(i, f):
-            barrera.wait()
-            try:
-                salida[i] = f()
-            except Aviso as a:
-                salida[i] = a
-            finally:
-                connections.close_all()
-
-        hilos = [threading.Thread(target=correr, args=x) for x in enumerate(funciones)]
-        [h.start() for h in hilos]
-        [h.join() for h in hilos]
-        self.assertEqual(listas.auditoria(), [])
-        return salida
-
-    def test_t06_dos_ventas_a_la_vez(self):
-        self.entra(8)
-        r = self.juntos(lambda: self.sale(5), lambda: self.sale(5))
-        self.assertEqual(sorted(type(x).__name__ for x in r), ["Aviso", "Documento"])
-        self.assertEqual(self.saldo(), 3)
-
-    def test_mismo_uid_a_la_vez(self):
-        uid = uuid.uuid4()
-        r = self.juntos(*[lambda: self.entra(10, uid=uid)] * 6)
-        self.assertEqual(len({d.pk for d in r}), 1)
-        self.assertEqual(self.saldo(), 10)
-
-    def test_veinte_a_la_vez(self):
-        self.entra(100)
-        r = self.juntos(*[lambda: self.sale(3)] * 10, *[lambda: self.entra(1)] * 10)
-        self.assertEqual(self.saldo(), 80)
-        self.assertEqual(sorted(d.numero for d in r if d.tipo == "SALIDA"), list(range(1, 11)))
+from ..nucleo import rut
+from ..nucleo.validar import Aviso, bonito
+from ..stock import motor
+from .base import Base, hace
 
 
 # Hash rápido só no teste: o verdadeiro é lento de propósito.
@@ -385,11 +38,13 @@ class Api(Base, TestCase):
         self.preparar()
         self.a, self.b, self.c = map(self.cliente, (self.admin, self.luis, self.eva))
 
-    def post(self, c, url, **datos):
-        return c.post(f"/api/{url}", datos, content_type="application/json")
-
-    def patch(self, c, url, **datos):
-        return c.patch(f"/api/{url}", datos, content_type="application/json")
+    def test_cambiar_el_proveedor_de_un_producto(self):
+        sur, norte = (Contacto.objects.create(empresa=self.e, nombre=n, es_proveedor=True) for n in ("Sur", "Norte"))
+        for c in (sur, norte):
+            r = self.patch(self.a, f"productos/{self.p.pk}", proveedor=c.pk)
+            self.assertEqual((r.status_code, r.json()["proveedor"]["nombre"]), (200, c.nombre))
+        cambio = Registro.objects.filter(objeto="producto", accion="cambio").order_by("-id").first()
+        self.assertEqual((cambio.antes, cambio.despues), ({"proveedor": sur.pk}, {"proveedor": norte.pk}))
 
     def test_t20_codigo_de_caja(self):
         Codigo.objects.create(empresa=self.e, producto=self.p, codigo="180001", factor=12)
@@ -692,6 +347,163 @@ class Api(Base, TestCase):
         self.assertIn("default-src 'self'", self.a.get("/")["Content-Security-Policy"])
         for malo in ("/../.env", "/.env", "/servidor/config.py", "/%2e%2e/.env"):
             self.assertEqual(self.a.get(malo).status_code, 404, malo)
+
+
+class Errores(Base, TestCase):
+    def setUp(self):
+        self.preparar()
+        self.a, self.b = self.cliente(self.admin), self.cliente(self.luis)
+
+    def importa(self, texto, grabar=False, **datos):
+        archivo = SimpleUploadedFile("p.csv", texto.encode())
+        r = self.a.post("/api/importar", {"archivo": archivo, "datos": json.dumps(
+            {"tipo": "productos", "bodega": self.central.pk, "importar": grabar, **datos})})
+        self.assertEqual(r.status_code, 200, r.content.decode())
+        return r.json()
+
+    # ---------------- custo
+
+    def test_costo_desconocido_no_es_cero(self):
+        self.entra(100, None)
+        self.assertEqual(self.costo(), 0)
+        self.entra(20, 1500)
+        self.assertEqual(self.costo(), 1500)
+        self.entra(30, None, quien=self.luis)  # quem recebe não sabe o custo: não muda
+        self.assertEqual(self.costo(), 1500)
+        self.entra(150, 0)  # zero escrito: é mercadoria de presente
+        self.assertEqual(self.costo(), 750)
+
+    def test_anular_la_unica_compra_vuelve_al_costo_del_excel(self):
+        self.importa("SKU;Nombre;Costo\nTOR;Tornillo;500\n", True)
+        p = Producto.objects.get(sku="TOR")
+        self.assertEqual(p.costo, 500)
+        d = self.entra(10, 800, p=p)
+        motor.anular(self.admin, d.pk)
+        p.refresh_from_db()
+        self.assertEqual(p.costo, 500)
+
+    # ---------------- cadastro
+
+    def test_crear_dos_veces_no_duplica(self):
+        self.assertEqual(self.post(self.a, "productos", nombre="Martillo").status_code, 201)
+        r = self.post(self.a, "productos", nombre="  martillo ")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "repetido"))
+        self.assertEqual(Producto.objects.filter(nombre__iexact="martillo").count(), 1)
+        self.assertEqual(self.post(self.a, "contactos", nombre="Sur", es_cliente=True).status_code, 201)
+        self.assertEqual(self.post(self.a, "contactos", nombre="SUR", es_cliente=True).status_code, 409)
+        # Editar sem mexer no nome não reclama do próprio nome.
+        self.assertEqual(self.patch(self.a, f"productos/{self.p.pk}", nombre="Aceite 1 l").status_code, 200)
+
+    def test_producto_nuevo_con_lo_que_hay(self):
+        r = self.post(self.b, "productos", nombre="Martillo", stock=12, costo=3000)
+        self.assertEqual(r.status_code, 201)
+        p = Producto.objects.get(nombre="Martillo")
+        self.assertEqual((self.saldo(p), p.costo), (12, 3000))
+        self.assertEqual(Documento.objects.get().motivo, "SALDO_INICIAL")
+        self.e.usa_lotes = True
+        self.e.save()
+        r = self.post(self.a, "productos", nombre="Yogur", stock=5, controla_lote=True)
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Producto.objects.filter(nombre="Yogur").exists())
+
+    def test_codigos_que_un_lector_no_distingue(self):
+        otro = self.producto("MAR", "Martillo")
+        self.assertEqual(self.patch(self.a, f"productos/{self.p.pk}", codigos=[{"codigo": "076174123456"}]).status_code, 200)
+        for codigo in ("0076174123456", "076174123456", "ace"):
+            r = self.patch(self.a, f"productos/{otro.pk}", codigos=[{"codigo": codigo}])
+            self.assertEqual(r.status_code, 409, codigo)
+        self.assertEqual(self.patch(self.a, f"productos/{otro.pk}", sku="0076174123456").status_code, 409)
+        r = self.patch(self.a, f"productos/{otro.pk}", codigos=[{"codigo": "012345678905"}, {"codigo": "0012345678905"}])
+        self.assertEqual(r.status_code, 400)
+
+    # ---------------- nada escondido
+
+    def test_no_vuelve_stock_a_un_producto_desactivado(self):
+        self.entra(3)
+        venta = self.sale(3)
+        self.assertEqual(self.patch(self.a, f"productos/{self.p.pk}", activo=False).status_code, 200)
+        self.assertEqual(self.post(self.a, f"documentos/{venta.pk}/anular").status_code, 409)
+        r = self.post(self.a, f"documentos/{venta.pk}/devolver", uid=str(uuid.uuid4()),
+                      lineas=[{"producto": self.p.pk, "cantidad": 1}])
+        self.assertEqual(r.status_code, 409)
+        self.patch(self.a, f"productos/{self.p.pk}", activo=True)
+        self.assertEqual(self.post(self.a, f"documentos/{venta.pk}/anular").status_code, 200)
+
+    def test_no_se_desactiva_lo_que_esta_pedido(self):
+        self.e.usa_pedidos = True
+        self.e.save()
+        c = Contacto.objects.create(empresa=self.e, nombre="Roble", es_cliente=True)
+        d = self.sale(3, contacto=c.pk, pendiente=True)
+        self.assertEqual(self.patch(self.a, f"productos/{self.p.pk}", activo=False).status_code, 409)
+        self.assertEqual(self.patch(self.a, f"bodegas/{self.central.pk}", activa=False).status_code, 409)
+        self.post(self.a, f"documentos/{d.pk}/anular")
+        self.assertEqual(self.patch(self.a, f"productos/{self.p.pk}", activo=False).status_code, 200)
+
+    def test_r37_venta_sin_senal_a_un_cliente_desactivado(self):
+        self.entra(5)
+        c = Contacto.objects.create(empresa=self.e, nombre="Roble", es_cliente=True, activo=False)
+        with self.assertRaises(Aviso):
+            self.sale(1, contacto=c.pk)
+        d = self.sale(1, contacto=c.pk, sin_senal=True, fecha=hace(5))
+        self.assertTrue(d.revisar)
+
+    # ---------------- duas abas
+
+    def test_otra_pestana_con_otro_usuario(self):
+        r = self.b.get("/api/productos", headers={"X-Usuario": str(self.admin.pk)})
+        self.assertEqual((r.status_code, r.json()["codigo"]), (401, "otro"))
+        r = self.b.post("/api/documentos", {}, "application/json", headers={"X-Usuario": str(self.admin.pk)})
+        self.assertEqual(r.json()["codigo"], "otro")
+        self.assertEqual(self.b.get("/api/productos", headers={"X-Usuario": str(self.luis.pk)}).status_code, 200)
+
+    # ---------------- dinheiro
+
+    def test_medio_peso_sube(self):
+        q = self.producto("QUE", "Queso", unidad="KG", precio=1989)
+        self.entra(5, p=q)
+        d = self.sale(0.5, p=q)
+        self.assertEqual(self.a.get(f"/api/documentos/{d.pk}").json()["total"], 995)
+
+    # ---------------- Excel
+
+    def test_precio_con_coma_de_miles(self):
+        r = self.importa('Nombre\tPrecio\tCosto\nA\t1,990\t1,100\nB\t$ 12.990\t1.100,5\nC\t1,990.00\t10,5\nD\t1,99\t10\n')
+        self.assertEqual([x["precio"] for x in r["muestra"]], [1990, 12990, 1990])
+        self.assertEqual([x["costo"] for x in r["muestra"]], [1100, 1100.5, 10.5])
+        self.assertEqual([p["fila"] for p in r["problemas"]], [5])
+
+    def test_la_revision_dice_lo_que_despues_no_entra(self):
+        self.producto("MAR", "Martillo", activo=False)
+        self.producto("CAB", "Cable")
+        texto = "SKU;Nombre;Stock;Se mide en\nMAR;Martillo;5;\nCAB;Cable;12,5;MT\nNUE;Nuevo;3;\n"
+        r = self.importa(texto)
+        self.assertEqual((r["correctos"], [p["fila"] for p in r["problemas"]]), (1, [2, 3]))
+        self.assertTrue(self.importa(texto, True)["hecho"])
+
+    def test_dice_que_el_costo_no_se_actualiza(self):
+        self.entra(5, 1000)
+        r = self.importa("SKU;Nombre;Costo\nACE;Aceite 1 L;1500\n", True)
+        self.assertEqual((r["costo_ignorado"], self.costo()), (1, 1000))
+        q = self.producto("CLO", "Cloro")  # sem nenhuma compra ainda: o do Excel vale
+        self.importa("SKU;Nombre;Costo\nCLO;Cloro;700\n", True)
+        q.refresh_from_db()
+        self.assertEqual(q.costo, 700)
+
+    def test_excel_con_codigo_de_otro(self):
+        self.patch(self.a, f"productos/{self.p.pk}", codigos=[{"codigo": "076174123456"}])
+        r = self.importa("Nombre;Código de barra;SKU\nUno;0076174123456;UNO\nDos;ACE;DOS\n")
+        # O mesmo código com zero na frente é o mesmo produto. Um código igual ao SKU de outro não entra.
+        self.assertEqual((r["actualizados"], [p["fila"] for p in r["problemas"]]), (1, [3]))
+
+    def test_estadisticas_en_una_transaccion(self):
+        refrescar_estadisticas()
+
+    def test_anulacion_de_pendiente_no_pregunta(self):
+        self.e.usa_pedidos = True
+        self.e.save()
+        d = self.doc("ENTRADA", "COMPRA", {"producto": self.p.pk, "cantidad": 5}, pendiente=True)
+        self.assertEqual(self.post(self.a, f"documentos/{d.pk}/anular").status_code, 200)
+        self.assertEqual(self.saldo(), Decimal(0))
 
 
 class Sueltos(TestCase):

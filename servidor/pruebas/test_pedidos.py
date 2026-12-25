@@ -1,4 +1,4 @@
-"""Testes da etapa 3: pedido, compra por chegar, traslado e lote."""
+"""Pedidos, compras por chegar, lotes, traslado e avaria."""
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -7,55 +7,25 @@ from django.db import transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
-from . import conteo, listas, motor, pruebas
-from .models import Bodega, Contacto, Documento, Empresa, Linea, Movimiento, ProductoBodega, Registro, Saldo
-from .validar import Aviso
-
-
-class ConPedidos(pruebas.Base):
-    def preparar(self):
-        super().preparar()
-        Empresa.objects.update(usa_pedidos=True, usa_lotes=True)
-        for u in (self.admin, self.luis, self.eva):
-            u.refresh_from_db()
-        self.roble = Contacto.objects.create(empresa=self.e, nombre="Restaurante El Roble", es_cliente=True)
-        self.sur = Contacto.objects.create(empresa=self.e, nombre="Sur", es_proveedor=True)
-
-    def pedido(self, n, p=None, **extra):
-        extra.setdefault("contacto", self.roble.pk)
-        return self.sale(n, p, pendiente=True, **extra)
-
-    def compra(self, n, costo=1000, p=None, **extra):
-        return self.entra(n, costo, p, pendiente=True, contacto=self.sur.pk, **extra)
-
-    def entrega(self, d, *lineas, quien=None, **extra):
-        return motor.entregar(quien or self.admin, d.pk, {"lineas": [
-            x if isinstance(x, dict) else {"producto": self.p.pk, "hecha": x} for x in lineas], **extra})
-
-    def stock(self, p=None, bodega=None):
-        b = (bodega or self.central).pk
-        return next(s for s in listas.stock(self.e.pk, (p or self.p).pk) if s["bodega"] == b)
-
-    def yogur(self, **lotes):
-        """yogur(A=(4, 10)): lote A com 4, que vence em 10 dias."""
-        y = self.producto("YOG", "Yogur", controla_lote=True, precio=590)
-        for lote, (n, dias) in lotes.items():
-            self.entra(n, 300, y, linea={"lote": lote, "vencimiento": self.en(dias)})
-        return y
-
-    def en(self, dias):
-        return str(timezone.localdate() + timedelta(dias))
-
-    def lotes(self, p, bodega=None):
-        return {s.lote: s.cantidad for s in Saldo.objects.filter(producto=p, bodega=bodega or self.central) if s.cantidad}
+from ..conteo import reglas as conteo
+from ..models import (
+    Bodega,
+    Documento,
+    Empresa,
+    Linea,
+    Movimiento,
+    ProductoBodega,
+    Registro,
+    Saldo,
+)
+from ..nucleo.validar import Aviso
+from ..stock import motor
+from .base import ConPedidos
 
 
 class Pedidos(ConPedidos, TestCase):
     def setUp(self):
         self.preparar()
-
-    def tearDown(self):
-        self.assertEqual(listas.auditoria(), [])
 
     def falla(self, texto, f, *a, **k):
         antes = (Documento.objects.count(), Movimiento.objects.count(), Linea.objects.count())
@@ -368,12 +338,6 @@ class ApiPedidos(ConPedidos, TestCase):
         self.preparar()
         self.a, self.b, self.c = map(self.cliente, (self.admin, self.luis, self.eva))
 
-    def post(self, c, url, **datos):
-        return c.post(f"/api/{url}", datos, content_type="application/json")
-
-    def patch(self, c, url, **datos):
-        return c.patch(f"/api/{url}", datos, content_type="application/json")
-
     def test_de_punta_a_punta(self):
         self.entra(20, 1234)
         base = {"tipo": "SALIDA", "motivo": "VENTA", "bodega": self.central.pk, "contacto": self.roble.pk,
@@ -474,8 +438,6 @@ class ApiPedidos(ConPedidos, TestCase):
 
 
 class Juntos(ConPedidos, TransactionTestCase):
-    juntos = pruebas.Simultaneo.juntos
-
     def setUp(self):
         self.preparar()
 

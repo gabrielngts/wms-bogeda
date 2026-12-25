@@ -4,29 +4,19 @@ A diferença é calculada na hora em que cada produto foi contado, não na hora 
 Por isso dá para vender durante a contagem. E é recalculada até o último momento, porque
 uma venda feita sem sinal antes da contagem pode chegar depois dela.
 """
-import uuid
-from decimal import Decimal
-
 from django.db import transaction
 from django.utils import timezone
 
-from . import listas, motor
-from . import validar as v
-from .models import Bodega, Documento, Linea, Producto
-from .validar import Aviso
+from ..models import Documento, Linea, Producto
+from ..nucleo import validar as v
+from ..nucleo.base import bodega_de, mio, turno
+from ..nucleo.validar import Aviso
+from ..stock.lectura import hora_del_aparato
+from ..stock.libro import CERO, Libro, cerrar_documento, nuevo_documento
+from . import consultas
 
 D = Documento
 ALCANCES = ("TODO", "CATEGORIA", "PASILLO")
-CERO = Decimal(0)
-
-
-def contado(linea):
-    """A segunda contagem vale mais que a primeira."""
-    return linea.hecha if linea.segunda is None else linea.segunda
-
-
-def puede_cerrar(usuario):
-    return usuario.es_admin or (usuario.rol == usuario.BODEGA and usuario.empresa.bodega_ajusta)
 
 
 def abrir(usuario, datos):
@@ -34,92 +24,88 @@ def abrir(usuario, datos):
     alcance = v.opcion(datos.get("alcance") or "TODO", ALCANCES, "Elige qué vas a contar.")
     valor = v.texto(datos.get("valor"), "qué vas a contar", 60, obligatorio=alcance != "TODO")
     with transaction.atomic():
-        empresa = motor.turno(usuario)
+        empresa = turno(usuario)
         previo = D.objects.filter(empresa=empresa, uid=uid, tipo=D.CONTEO).first()
         if previo:
             return previo
-        bodega = Bodega.objects.filter(
-            empresa=empresa, activa=True, tipo=Bodega.NORMAL, pk=v.entero(datos.get("bodega"), "la bodega")
-        ).first()
-        if not bodega:
-            raise Aviso("Esa bodega no existe.", 404)
+        bodega = bodega_de(usuario, datos.get("bodega"))
         abierto = D.objects.filter(bodega=bodega, tipo=D.CONTEO, estado=D.PENDIENTE).first()
         if abierto:
             quien = "Ya estás" if abierto.creado_por_id == usuario.pk else f"{abierto.creado_por.nombre} ya está"
             raise Aviso(f"{quien} contando {bodega.nombre}.", 409, "conteo_abierto", conteo=abierto.pk)
-        return D.objects.create(
-            empresa=empresa, uid=uid, numero=motor.numero_siguiente(empresa, D.CONTEO), tipo=D.CONTEO,
-            motivo=alcance, nota=valor if alcance != "TODO" else "", estado=D.PENDIENTE, bodega=bodega,
-            fecha=motor.hora_del_aparato(datos.get("fecha")), creado_por=usuario,
-        )
+        return nuevo_documento(
+            usuario, D.CONTEO, alcance, uid=uid, nota=valor if alcance != "TODO" else "", estado=D.PENDIENTE,
+            bodega=bodega, fecha=hora_del_aparato(datos.get("fecha")))
 
 
 def buscar(usuario, pk, abierto=True):
-    doc = D.objects.filter(empresa_id=usuario.empresa_id, tipo=D.CONTEO, pk=pk).first()
-    if not doc:
-        raise Aviso("Ese conteo no existe.", 404)
+    doc = mio(usuario, D.objects.filter(tipo=D.CONTEO), pk, "Ese conteo")
     if abierto and doc.estado != D.PENDIENTE:
         raise Aviso("Este conteo ya se cerró.", 409, "conteo_cerrado")
     return doc
+
+
+# ---------------------------------------------------------------- contar
 
 
 def contar(usuario, pk, datos):
     """Grava o que foi contado. Cada linha responde sozinha: um erro não segura as outras."""
     crudas = v.lista(datos.get("lineas"), "productos")
     with transaction.atomic():
-        motor.turno(usuario)
+        empresa = turno(usuario)
         doc = buscar(usuario, pk)
         lineas = {x.producto_id: x for x in doc.lineas.select_related("contado_por")}
-        viejas = {x.producto_id for x, _, _, otra in diferencias(doc.empresa, doc) if otra == "cambio"} \
+        viejas = {x.producto_id for x, _, _, otra in diferencias(empresa, doc) if otra == "cambio"} \
             if any(x.get("segunda") is True for x in crudas) else set()
-        respuesta = []
-        for cruda in crudas:
-            r = {"producto": cruda.get("producto") if isinstance(cruda.get("producto"), int) else None}
+        ids = [x.get("producto") if type(x.get("producto")) is int else None for x in crudas]
+        productos = Producto.objects.filter(empresa=empresa).in_bulk([i for i in ids if i is not None and 0 <= i < 2**62])
+        respuesta, cambiadas = [], {}
+        for pid, cruda in zip(ids, crudas):
+            r = {"producto": pid}
             try:
-                r.update(_contar_uno(usuario, doc, lineas, cruda, viejas))
+                r.update(_contar_uno(usuario, doc, lineas, productos.get(pid), cruda, viejas, cambiadas))
             except Aviso as a:
                 r.update(estado="error", texto=a.texto)
             respuesta.append(r)
+        Linea.objects.bulk_create(x for x in cambiadas.values() if x.pk is None)
+        Linea.objects.bulk_update([x for x in cambiadas.values() if x.pk], ["segunda", "hecha", "contado_en", "contado_por"])
     return respuesta
 
 
-def _contar_uno(usuario, doc, lineas, cruda, viejas):
-    p = Producto.objects.filter(
-        empresa_id=doc.empresa_id, pk=v.entero(cruda.get("producto"), "el producto")
-    ).first()
+def _contar_uno(usuario, doc, lineas, p, cruda, viejas, cambiadas):
     if not p:
         raise Aviso("Ese producto no existe.")
     if not p.activo:
         raise Aviso(f"{p.nombre} está desactivado.")
+    x = lineas.get(p.pk)
     if cruda.get("quitar") is True:  # leu o produto errado: sai da contagem, não vira zero
-        if p.pk in lineas:
-            lineas.pop(p.pk).delete()
+        cambiadas.pop(p.pk, None)
+        if lineas.pop(p.pk, None) and x.pk:
+            x.delete()
         return {"estado": "ok", "cantidad": None}
     n = v.numero(cruda.get("cantidad"), p.nombre)
-    if p.unidad == "UN" and n % 1:
-        raise Aviso(f"{p.nombre} se cuenta en unidades enteras.")
-    hora = motor.hora_del_aparato(cruda.get("contado_en"))
-    x = lineas.get(p.pk)
+    v.enteras(p, n)
+    hora = hora_del_aparato(cruda.get("contado_en"))
     if x is None:
-        lineas[p.pk] = Linea.objects.create(
+        lineas[p.pk] = cambiadas[p.pk] = Linea(
             documento=doc, producto=p, hecha=n, contado_en=hora, contado_por=usuario)
         return {"estado": "ok", "cantidad": n}
 
     repite = cruda.get("segunda") is True or x.segunda is not None
-    if contado(x) == n and x.contado_en == hora:
+    if x.contado == n and x.contado_en == hora:
         return {"estado": "ok", "cantidad": n}  # reenvio
     # `previa` é o que o aparelho sabia. Se não bate, outra pessoa contou no meio: quem decide é gente.
     # Na segunda contagem isso só importa se alguém já fez a segunda antes.
     if (not repite or x.segunda is not None) and p.pk not in viejas:
         previa = None if cruda.get("previa") is None else v.numero(cruda["previa"], p.nombre)
-        if previa != contado(x):
-            return {"estado": "ya_contado", "cantidad": contado(x), "quien": x.contado_por.nombre}
+        if previa != x.contado:
+            return {"estado": "ya_contado", "cantidad": x.contado, "quien": x.contado_por.nombre}
     if repite:
         x.segunda = n
     else:
         x.hecha = n
     x.contado_en, x.contado_por = hora, usuario
-    x.save(update_fields=["segunda", "hecha", "contado_en", "contado_por"])
+    cambiadas[p.pk] = x
     return {"estado": "ok", "cantidad": n}
 
 
@@ -129,27 +115,29 @@ def diferencias(empresa, doc):
     O último valor diz por que é preciso contar de novo: «tolerancia» ou «cambio». Quem ajusta ou anula
     depois da contagem corrige o passado, e o número contado já não serve para comparar.
     """
-    sistema, r = listas.sistema_en_conteo(doc), []
+    sistema, r = consultas.sistema_en_conteo(doc), []
     for x in doc.lineas.select_related("producto", "contado_por"):
         habia, corregido = sistema[x.pk]
-        dif = contado(x) - habia
+        dif = x.contado - habia
         pasa = x.segunda is None and abs(dif) > empresa.tolerancia_conteo
         r.append((x, habia, dif, "cambio" if corregido else "tolerancia" if pasa else ""))
     return r
 
 
+# ---------------------------------------------------------------- fechar
+
+
 def cerrar(usuario, pk, datos):
-    if not puede_cerrar(usuario):
+    if not usuario.puede_ajustar:
         raise Aviso("Solo el administrador puede cerrar el conteo.", 403)
     with transaction.atomic():
-        empresa = motor.turno(usuario)
+        empresa = turno(usuario)
         doc = buscar(usuario, pk, abierto=False)
         if doc.estado == D.CERRADO:
             return doc
         if doc.estado != D.PENDIENTE:
             raise Aviso("Este conteo se descartó.", 409)
-        filas = diferencias(empresa, doc)
-        faltan = listas.no_contados(doc)
+        filas, faltan = diferencias(empresa, doc), consultas.no_contados(doc)
         if not filas:
             raise Aviso("Todavía no hay nada contado.")
         sin_resolver = [x.producto.nombre for x, _, _, recontar in filas if recontar]
@@ -166,7 +154,7 @@ def cerrar(usuario, pk, datos):
             x.sistema = sistema
         Linea.objects.bulk_update([f[0] for f in filas], ["sistema"])
         _ajustar(empresa, usuario, doc, [(x, dif) for x, _, dif, _ in filas if dif])
-        motor.cerrar_documento(doc, usuario)
+        cerrar_documento(doc, usuario)
     return doc
 
 
@@ -192,14 +180,11 @@ def _en_cero(usuario, doc, faltan):
 def _ajustar(empresa, usuario, conteo, cambios):
     if not cambios:
         return
-    ajuste = D.objects.create(
-        empresa=empresa, uid=uuid.uuid4(), numero=motor.numero_siguiente(empresa, D.AJUSTE), tipo=D.AJUSTE,
-        motivo="CONTEO", bodega_id=conteo.bodega_id, origen=conteo, fecha=timezone.now(), creado_por=usuario,
-    )
-    lineas, libro = [], motor.Libro(ajuste, usuario, {x.producto_id for x, _ in cambios})
+    ajuste = nuevo_documento(usuario, D.AJUSTE, "CONTEO", bodega_id=conteo.bodega_id, origen=conteo)
+    lineas, libro = [], Libro(ajuste, usuario, [x for x, _ in cambios])
     for x, dif in cambios:
         p = x.producto
-        for lote, vence, n in _por_lote(libro, p, conteo.bodega_id, dif):
+        for lote, vence, n in _por_lote(libro.lotes(p.pk, conteo.bodega_id), dif):
             s = libro.saldo(p.pk, conteo.bodega_id, lote)
             habia = s.cantidad if s else CERO
             libro.mover(p, conteo.bodega_id, lote, vence, n, p.costo)
@@ -209,10 +194,8 @@ def _ajustar(empresa, usuario, conteo, cambios):
     libro.cerrar(empresa)
 
 
-def _por_lote(libro, p, bodega_id, dif):
+def _por_lote(lotes, dif):
     """Conta-se o produto inteiro. O que falta sai do lote que vence primeiro; o que sobra entra no último."""
-    lotes = sorted((s for s in libro.saldos[p.pk].values() if s.bodega_id == bodega_id),
-                   key=lambda s: (s.vencimiento is None, s.vencimiento or timezone.localdate(), s.lote))
     r = []
     for s in lotes:
         # Falta: tira do que há. Sobra: primeiro cobre o lote que ficou negativo por uma venda sem sinal.
@@ -233,14 +216,18 @@ def _por_lote(libro, p, bodega_id, dif):
 
 def descartar(usuario, pk):
     with transaction.atomic():
-        motor.turno(usuario)
+        turno(usuario)
         doc = buscar(usuario, pk, abierto=False)
         if doc.estado == D.ANULADO:
             return doc
         if doc.estado != D.PENDIENTE:
             raise Aviso("Este conteo ya se cerró.", 409, "conteo_cerrado")
-        if not usuario.es_admin and doc.creado_por_id != usuario.pk:
+        if not se_descarta(usuario, doc):
             raise Aviso("Solo puede descartarlo quien lo abrió o el administrador.", 403)
         doc.estado = D.ANULADO
         doc.save(update_fields=["estado"])
     return doc
+
+
+def se_descarta(usuario, doc):
+    return usuario.es_admin or doc.creado_por_id == usuario.pk

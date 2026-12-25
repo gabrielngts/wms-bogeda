@@ -1,6 +1,9 @@
 """RUT chileno: validação por módulo 11 e formatação."""
 import re
 
+from . import validar as v
+from .validar import Aviso
+
 
 def digito(cuerpo: str) -> str:
     suma, factor = 0, 2
@@ -20,3 +23,12 @@ def normalizar(rut: str) -> str:
     if not cuerpo or digito(cuerpo) != dv:
         raise ValueError("RUT inválido: el dígito verificador no corresponde")
     return f"{cuerpo}-{dv}"
+
+
+def leer(valor):
+    """O RUT que a tela mandou. Vazio pode; errado não."""
+    valor = v.texto(valor, "el RUT", 20)
+    try:
+        return normalizar(valor) if valor else ""
+    except ValueError:
+        raise Aviso("Ese RUT no es válido. Revisa el dígito final.") from None

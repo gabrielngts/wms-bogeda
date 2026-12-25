@@ -3,7 +3,7 @@ import sys
 
 from django.core.management.base import BaseCommand
 
-from servidor.listas import auditoria
+from servidor.stock.consultas import auditoria
 
 
 class Command(BaseCommand):

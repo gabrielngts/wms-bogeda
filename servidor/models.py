@@ -1,4 +1,4 @@
-"""As 13 tabelas. O saldo só é escrito em motor.py."""
+"""As 14 tabelas. Saldo e movimento só são escritos em stock/libro.py."""
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models import F, Q
@@ -40,6 +40,11 @@ class Empresa(models.Model):
         db_table = "empresa"
 
 
+class Usuarios(BaseUserManager):
+    def get_queryset(self):
+        return super().get_queryset().select_related("empresa")  # todo pedido usa os dois
+
+
 class Usuario(AbstractBaseUser):
     ADMIN, BODEGA, CONSULTA = "ADMIN", "BODEGA", "CONSULTA"
     ROLES = [(ADMIN, "Administrador"), (BODEGA, "Bodega"), (CONSULTA, "Solo consulta")]
@@ -53,7 +58,7 @@ class Usuario(AbstractBaseUser):
     activo = models.BooleanField(default=True)
     last_login = models.DateTimeField(null=True, blank=True, db_column="ultimo_ingreso")
 
-    objects = BaseUserManager()
+    objects = Usuarios()
     USERNAME_FIELD = "email"
 
     class Meta:
@@ -71,6 +76,10 @@ class Usuario(AbstractBaseUser):
     @property
     def es_admin(self):
         return self.rol == self.ADMIN
+
+    @property
+    def puede_ajustar(self):
+        return self.es_admin or (self.rol == self.BODEGA and self.empresa.bodega_ajusta)
 
 
 class Bodega(models.Model):
@@ -255,6 +264,17 @@ class Documento(models.Model):
             )
         ]
 
+    @property
+    def sin_cerrar(self):
+        """Pedido ou compra por chegar. Continua assim se foi anulado antes de fechar."""
+        return self.cerrado is None and self.tipo in (self.SALIDA, self.ENTRADA)
+
+    @property
+    def nombre(self):
+        """Enquanto não fecha, a saída é um pedido e a entrada é uma compra."""
+        tipo = {self.SALIDA: "Pedido", self.ENTRADA: "Compra"}[self.tipo] if self.sin_cerrar else self.tipo.capitalize()
+        return f"{tipo} {self.numero}"
+
 
 class Linea(models.Model):
     documento = models.ForeignKey(Documento, on_delete=models.CASCADE, related_name="lineas")
@@ -277,6 +297,11 @@ class Linea(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["documento", "producto", "lote"], name="linea_unica")
         ]
+
+    @property
+    def contado(self):
+        """A segunda contagem vale mais que a primeira."""
+        return self.hecha if self.segunda is None else self.segunda
 
 
 class Movimiento(models.Model):

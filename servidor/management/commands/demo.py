@@ -8,8 +8,17 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from servidor import motor
-from servidor.models import Bodega, Codigo, Contacto, Empresa, Producto, ProductoBodega, Saldo, Usuario
+from servidor.models import (
+    Bodega,
+    Codigo,
+    Contacto,
+    Empresa,
+    Producto,
+    ProductoBodega,
+    Saldo,
+    Usuario,
+)
+from servidor.stock import motor
 
 # nome, categoria, preço com IVA, custo, local, mínimo, máximo, saída por dia
 PRODUCTOS = [
